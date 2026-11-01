@@ -65,3 +65,4 @@ body.con-panel{cursor:default} /* con el panel F2 abierto el cursor se ve */
 
 /* Palabras larguísimas sin espacios se parten en vez de salirse de la lámina */
 .b-titulo,.b-frase,.b-punto,.b-cita{overflow-wrap:anywhere}
+.panel input[type=password]{font:inherit;border:1px solid #2c3442;background:#0b0f16;color:#e8edf5;border-radius:10px;padding:8px 12px;width:200px;margin:4px 6px 4px 0}

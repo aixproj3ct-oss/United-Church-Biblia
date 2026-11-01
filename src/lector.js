@@ -129,7 +129,12 @@ export function soltarPantalla() {
 }
 
 // Aviso según por qué falló publicar: ntfy rechazó (con su código) o no hubo red.
-export const textoFallo = e => e?.tipo === "rechazo" ? `El servicio de mensajes rechazó el envío (código ${e.codigo})` : SIN_RED;
+export function textoFallo(e) {
+  if (e?.tipo !== "rechazo") return SIN_RED;
+  if (e.codigo === 429) return "Se mandaron demasiados mensajes. Espera unos segundos y vuelve a intentar. Si sigue, se acabó el límite del día: pon la clave de ntfy en Configuración.";
+  if (e.codigo === 401 || e.codigo === 403) return "La clave de ntfy no es válida. Revísala en Configuración → Pantalla de proyección.";
+  return `El servicio de mensajes rechazó el envío (código ${e.codigo})`;
+}
 
 // Devuelve si se pudo publicar. La clave se calcula antes de esperar: la lectura puede cambiar mientras tanto.
 // El estado pasa a "Enviando…" al tocar; si publicar falla se deja como estaba y queda "Sin respuesta".

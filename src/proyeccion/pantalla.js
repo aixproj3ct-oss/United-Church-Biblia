@@ -6,6 +6,7 @@ import { cargarPasaje, refDeCodigo, etiquetaRef } from "../pasaje.js";
 import { repartir, refDeParte } from "./partes.js";
 import { generarCodigo, temaDe, crearOrden, msgEstado, paraArrancar, crearRecargaDiferida } from "./mensajes.js";
 import { crearCanal, recientesHastaLograr } from "./canal.js";
+import { leerClave, guardarClave, normalizarClave, claveOculta } from "./clave.js";
 import { esc, aviso } from "../ui.js";
 import { laminasDe } from "../bosquejo/modelo.js";
 import { htmlTitulo, htmlRecuerda, htmlPunto, htmlEncabezado, TAMANOS_BOSQUEJO } from "./lamina-bosquejo.js";
@@ -257,6 +258,10 @@ async function pintarPanel() {
     <small>Escríbelo una vez en la tablet: Configuración → Pantalla de proyección.</small><br>
     <small><span class="punto ${conectado ? "ok" : ""}"></span>${conectado ? "Conectada" : "Sin conexión"}</small><br>
     <button data-accion="nuevo-codigo">Nuevo código</button>
+    <h2>Clave de ntfy</h2>
+    ${leerClave() ? `<small>Guardada: ${esc(claveOculta(leerClave()))}</small><br><button data-accion="quitar-clave">Quitar la clave</button>`
+      : `<small>Opcional. Con la clave de la cuenta de ntfy no se acaba el límite gratis de mensajes del día.</small><br>
+    <input id="p-clave" type="password" placeholder="tk_…" autocomplete="off" spellcheck="false" maxlength="70"> <button data-accion="guardar-clave">Guardar clave</button>`}
     <h2>Versiones de la Biblia</h2>
     ${ms.length ? `<ul>${ms.map(m => `<li><b>${esc(m.sigla)}</b> · ${esc(m.nombre)} ${m.sigla === principal ? "<small>(principal)</small>" : `<button data-principal="${esc(m.sigla)}">Hacer principal</button>`}
       <button data-quitar="${esc(m.sigla)}">Quitar</button></li>`).join("")}</ul>` : "<small>No hay ninguna Biblia cargada.</small>"}
@@ -278,6 +283,15 @@ document.addEventListener("click", async ev => {
   if (t.dataset.accion === "nuevo-codigo") {
     if (!confirm("Con un código nuevo habrá que volver a escribirlo en la tablet. ¿Continuar?")) return;
     conf = guardarConf({ ...conf, codigo: generarCodigo() }); await conectar(); return pintarPanel();
+  }
+  if (t.dataset.accion === "guardar-clave") {
+    const clave = normalizarClave($("#p-clave").value);
+    if (!clave) return aviso("Esa clave no es válida: empieza con tk_ (ntfy.sh → Cuenta → Claves de acceso).");
+    aviso(guardarClave(clave) ? "Clave guardada" : "No se pudo guardar la clave"); return pintarPanel();
+  }
+  if (t.dataset.accion === "quitar-clave") {
+    if (!confirm("¿Quitar la clave de ntfy de esta PC?")) return;
+    guardarClave(""); return pintarPanel();
   }
   if (t.dataset.fondo) { conf = guardarConf({ ...conf, fondo: +t.dataset.fondo }); pintarFondo(); return pintarPanel(); }
   if (t.dataset.principal) { await biblias.hacerPrincipal(t.dataset.principal); return pintarPanel(); }

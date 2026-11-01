@@ -6,7 +6,7 @@ import { msgPasaje, msgEspera, msgEstado } from "../src/proyeccion/mensajes.js";
 const fetchFalso = (respuesta = { ok: true, status: 200, text: "" }) => {
   const llamadas = [];
   const f = async (url, opc = {}) => {
-    llamadas.push({ url, method: opc.method || "GET", body: opc.body });
+    llamadas.push({ url, method: opc.method || "GET", body: opc.body, auth: opc.headers?.Authorization });
     if (respuesta instanceof Error) throw respuesta;
     return { ok: respuesta.ok, status: respuesta.status, text: async () => respuesta.text };
   };
@@ -26,6 +26,21 @@ test("publicar hace POST al tema", async () => {
   assert.equal(llamadas[0].url, "https://ntfy.sh/uc-proy-abc");
   assert.equal(llamadas[0].method, "POST");
   assert.deepEqual(JSON.parse(llamadas[0].body), m);
+});
+
+test("sin clave no manda Authorization; con clave, publicar y pedir lo reciente la llevan", async () => {
+  const sin = fetchFalso();
+  await crearCanal("t", { fetch: sin.f, clave: () => "" }).publicar(msgEspera(3));
+  assert.equal(sin.llamadas[0].auth, undefined);
+  const con = fetchFalso();
+  let clave = "tk_abcdefghij1234567890abcdefg";
+  const c = crearCanal("t", { fetch: con.f, clave: () => clave });
+  await c.publicar(msgEspera(3));
+  await c.recientes("tablet");
+  assert.deepEqual(con.llamadas.map(l => l.auth), ["Bearer tk_abcdefghij1234567890abcdefg", "Bearer tk_abcdefghij1234567890abcdefg"]);
+  clave = ""; // se lee en cada pedido: quitarla no exige reconectar
+  await c.publicar(msgEspera(4));
+  assert.equal(con.llamadas[2].auth, undefined);
 });
 
 test("publicar lanza si ntfy responde error", async () => {

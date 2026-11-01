@@ -386,10 +386,16 @@ test("A8: si publicar falla por red queda Sin respuesta y el aviso de sin conexi
 });
 
 test("A8: si ntfy rechaza, el aviso trae el código", async () => {
-  await prepararLector({ falla: errorCanal("rechazo", "ntfy 429", 429) });
+  await prepararLector({ falla: errorCanal("rechazo", "ntfy 500", 500) });
   await L.proyectarActual();
-  assert.equal(elementos["#aviso"].textContent, "El servicio de mensajes rechazó el envío (código 429)");
+  assert.equal(elementos["#aviso"].textContent, "El servicio de mensajes rechazó el envío (código 500)");
   assert.equal(L.estadoEnvio().tipo, "sin");
+});
+
+test("A8: 429 (límite de mensajes) y 401/403 (clave mala) se explican en español", () => {
+  assert.match(L.textoFallo(errorCanal("rechazo", "ntfy 429", 429)), /demasiados mensajes.*clave de ntfy/);
+  assert.match(L.textoFallo(errorCanal("rechazo", "ntfy 401", 401)), /clave de ntfy no es válida/);
+  assert.match(L.textoFallo(errorCanal("rechazo", "ntfy 403", 403)), /clave de ntfy no es válida/);
 });
 
 test("A8: errores de la pantalla se muestran en español", async () => {

@@ -1,6 +1,7 @@
 // Canal en tiempo real entre la tablet y la pantalla, por ntfy.sh (gratuito, con CORS y SSE).
 // fetch, EventSource y el reloj se inyectan para probar sin red ni esperar.
 import { leer as leerMensaje } from "./mensajes.js";
+import { leerClave } from "./clave.js";
 
 const ESPERAS = [1000, 2000, 5000, 10000, 30000]; // espera creciente entre reconexiones (la última es el tope)
 
@@ -23,8 +24,11 @@ function senalConLimite(ms, st, ct, propio) {
 // `leer` convierte el texto de cada mensaje en un mensaje válido (o null): el tema de la pantalla usa el de mensajes.js
 // y el del teléfono usa otro, así cada tema tiene su propio formato sin tocar el de la pantalla.
 export function crearCanal(tema, { leer = leerMensaje, fetch: f, EventSource: ES, base = "https://ntfy.sh", setTimeout: stp, clearTimeout: ctp, ahora = () => Date.now(),
-  plazo = 8000, esperas = ESPERAS, silencio = 90000, revision = 10000 } = {}) {
+  plazo = 8000, esperas = ESPERAS, silencio = 90000, revision = 10000, clave = leerClave } = {}) {
   const url = `${base}/${tema}`;
+  // Con clave de cuenta, publicar y pedir lo reciente van a su nombre. Se lee en cada pedido: guardarla no exige reconectar.
+  // La escucha (EventSource) no puede llevar cabeceras y sigue anónima: es una sola conexión larga.
+  const conClave = (op = {}) => { const c = clave(); return c ? { ...op, headers: { ...op.headers, Authorization: `Bearer ${c}` } } : op; };
   const propio = !!(stp || ctp);
   const st = stp ?? ((...a) => globalThis.setTimeout(...a));
   const ct = ctp ?? (id => globalThis.clearTimeout(id));
@@ -33,7 +37,7 @@ export function crearCanal(tema, { leer = leerMensaje, fetch: f, EventSource: ES
   async function recientesConEstado(de) {
     const lim = senalConLimite(plazo, st, ct, propio);
     try {
-      const r = await pedir(`${url}/json?poll=1&since=12h`, { signal: lim.signal });
+      const r = await pedir(`${url}/json?poll=1&since=12h`, conClave({ signal: lim.signal }));
       if (!r.ok) return { mensajes: [], ok: false };
       const ms = [];
       for (const linea of (await r.text()).split("\n")) {
@@ -51,7 +55,7 @@ export function crearCanal(tema, { leer = leerMensaje, fetch: f, EventSource: ES
     async publicar(msg) {
       const lim = senalConLimite(plazo, st, ct, propio);
       let r;
-      try { r = await pedir(url, { method: "POST", body: JSON.stringify(msg), signal: lim.signal }); }
+      try { r = await pedir(url, conClave({ method: "POST", body: JSON.stringify(msg), signal: lim.signal })); }
       catch { throw errorCanal("red", "Sin red o ntfy no respondió"); }
       finally { lim.fin(); }
       if (!r.ok) throw errorCanal("rechazo", "ntfy " + r.status, r.status);

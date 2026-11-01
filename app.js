@@ -8,6 +8,7 @@ import { LIBROS } from "./src/libros.js";
 import { nuevaLectura, seguirProyeccion } from "./src/lectura.js";
 import { normalizarCodigo, generarCodigo } from "./src/proyeccion/mensajes.js";
 import { crearCanal, recientesHastaLograr } from "./src/proyeccion/canal.js";
+import { leerClave, guardarClave, normalizarClave, claveOculta } from "./src/proyeccion/clave.js";
 import { claveDe, temaTelefono } from "./src/bosquejo/cifrado.js";
 import { leerEnvio, enviarBosquejo, crearReceptor, mensajeRecibido } from "./src/bosquejo/envio.js";
 import { armarIndiceDesde, buscar, fichas, palabrasResaltar } from "./src/busqueda.js";
@@ -641,7 +642,12 @@ function vistaConfig() {
         <div class="acciones"><button type="button" class="btn peq peli" id="c-desconectar">Desconectar la pantalla</button></div>`
       : `<form id="f-pantalla" class="lin" style="display:grid;gap:10px;border:0"><label class="meta" for="c-pantalla">Código que muestra la pantalla de la iglesia (tecla F2)</label>
         <input id="c-pantalla" class="campo" placeholder="UC-XXXX-XXXX" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="20">
-        <div><button class="btn pri peq">Conectar</button></div></form>`}</section>
+        <div><button class="btn pri peq">Conectar</button></div></form>`}
+      ${leerClave() ? `<div class="lin">Clave de ntfy <b>${esc(claveOculta(leerClave()))}</b></div>
+        <div class="acciones"><button type="button" class="btn peq peli" id="c-borrar-clave">Quitar la clave</button></div>`
+      : `<form id="f-clave" class="lin" style="display:grid;gap:10px;border:0"><label class="meta" for="c-clave">Clave de la cuenta de ntfy (opcional). Con ella no se acaba el límite gratis de mensajes del día.</label>
+        <input id="c-clave" class="campo" type="password" placeholder="tk_…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="70">
+        <div><button class="btn peq">Guardar clave</button></div></form>`}</section>
     <section class="card"><h2>Teléfono</h2>
       ${c.telefono ? `<div class="lin meta">Código de esta tablet</div><div class="codigo-tel" id="c-codigo-tel">${esc(c.telefono)}</div>
         <div class="lin meta">En el teléfono, abre esta app, escribe el bosquejo y toca «Enviar a la tablet». La primera vez te pedirá este código.</div>
@@ -788,6 +794,10 @@ document.addEventListener("click", async ev => {
     if (!await confirmar("¿Borrar el código? Este aparato dejará de recibir bosquejos del teléfono y podrá enviarlos a otra tablet.", "Sí, borrar", "Cancelar")) return;
     const ok = almacen.guardarConfig({ telefono: null }); conectarTelefono(); pintar();
     return avisoGuardado(ok && "Código borrado: este aparato ya puede enviar a la tablet");
+  }
+  if (t.id === "c-borrar-clave") {
+    if (!await confirmar("¿Quitar la clave de ntfy de este aparato? Los mensajes volverán a contar para el límite gratis.", "Sí, quitar", "Cancelar")) return;
+    const ok = guardarClave(""); pintar(); return aviso(ok ? "Clave quitada" : "No se pudo quitar la clave", ok ? 3500 : 7000);
   }
   if (t.id === "c-desconectar") {
     const queda = proy.activo ? " Lo que está proyectado se queda en la pantalla." : "";
@@ -955,6 +965,12 @@ document.addEventListener("submit", ev => {
     if (!codigo) return aviso("Ese código no es válido. Cópialo de la pantalla (tecla F2), por ejemplo UC-7K4P-9QX2.", 6000);
     const ok = almacen.guardarConfig({ pantalla: codigo }); conectarPantalla(); pintar();
     return aviso(ok ? "Pantalla conectada" : "Pantalla conectada, pero no se pudo guardar en la tablet: falta espacio", ok ? 3500 : 7000);
+  }
+  if (f.id === "f-clave") {
+    const clave = normalizarClave($("#c-clave").value);
+    if (!clave) return aviso("Esa clave no es válida. En ntfy.sh, Cuenta → Claves de acceso; empieza con tk_.", 6000);
+    const ok = guardarClave(clave); pintar();
+    return aviso(ok ? "Clave guardada" : "No se pudo guardar la clave en la tablet", ok ? 3500 : 7000);
   }
   if (f.id === "f-tablet") {
     if (ev.submitter?.value !== "cancelar" && !normalizarCodigo($("#tablet-campo").value)) return ($("#tablet-error").hidden = false);
