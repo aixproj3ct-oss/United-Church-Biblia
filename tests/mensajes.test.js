@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generarCodigo, normalizarCodigo, temaDe, msgPasaje, msgParte, msgEspera, msgEstado, msgLamina, validar, leer, crearOrden, paraArrancar } from "../src/proyeccion/mensajes.js";
+import { MAX_BYTES_PUBLICO } from "../src/bosquejo/modelo.js";
 
 test("generarCodigo con azar fijo", () => {
   assert.equal(generarCodigo(() => Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7])), "UC-2345-6789");
@@ -98,7 +99,7 @@ test("lamina rechaza tipos, largos y topes incorrectos", () => {
     b => { b.fecha = "2026-02-30"; }, b => { b.fecha = "25/10/2026"; },
     b => { b.id = ""; }, b => { b.id = "x".repeat(41); }, b => { b.id = 4; },
     b => { b.puntos = []; }, b => { b.puntos = Array(7).fill({ frase: "a", versos: [] }); },
-    b => { b.puntos[0].versos = Array(7).fill("EPH.2.8"); }, b => { b.puntos[0].versos = "EPH.2.8"; },
+    b => { b.puntos[0].versos = Array(21).fill("EPH.2.8"); }, b => { b.puntos[0].versos = "EPH.2.8"; },
     b => { b.puntos = "no"; }, b => { b.puntos[0] = null; },
   ];
   for (const f of malos) assert.equal(con(f), null, f.toString());
@@ -107,8 +108,8 @@ test("lamina rechaza tipos, largos y topes incorrectos", () => {
   assert.equal(con(() => {}, { i: 1.5 }), null);
   assert.equal(con(() => {}, { parte: 500 }), null);
   assert.equal(con(() => {}, { sigla: "<b>" }), null);
-  // seis puntos y seis versos son el tope y valen
-  assert.notEqual(con(b => { b.puntos = Array(6).fill({ frase: "a", versos: Array(6).fill("EPH.2.8") }); }), null);
+  // seis puntos y veinte versos son el tope y valen
+  assert.notEqual(con(b => { b.puntos = Array(6).fill({ frase: "a", versos: Array(20).fill("EPH.2.8") }); }), null);
 });
 
 test("lamina valida solo reconstruye los campos conocidos", () => {
@@ -164,13 +165,16 @@ test("una lamina de hace 7 h no se repite", () => {
   assert.deepEqual(paraArrancar([lam, msgParte(1, ahora - 7 * H + 1000)], ahora), []);
 });
 
-test("el mensaje lamina más grande permitido mide menos de 4000 bytes", () => {
+test("el mensaje lamina de un bosquejo al tope que deja la tablet (MAX_BYTES_PUBLICO) cabe en ntfy (4096 bytes)", () => {
+  const bytes = x => new TextEncoder().encode(JSON.stringify(x)).length;
   const b = {
-    id: "x".repeat(40), fecha: "2026-10-25", titulo: "T".repeat(120), cita: "EPH.2.8-9",
-    puntos: Array(6).fill(0).map(() => ({ frase: "F".repeat(160), versos: Array(6).fill("EPH.2.8-9") })),
-    recuerda: "R".repeat(200),
+    id: "x".repeat(40), fecha: "2026-10-25", titulo: "T".repeat(120), cita: "PSA.119.105-112",
+    puntos: Array(6).fill(0).map(() => ({ frase: "F".repeat(160), versos: Array(20).fill("EPH.2.8-9") })),
+    recuerda: "",
   };
-  const m = msgLamina({ bosquejo: b, i: 40, sigla: "RVR1960", parte: 499 }, Date.now());
+  b.recuerda = "R".repeat(Math.min(200, MAX_BYTES_PUBLICO - bytes(b)));
+  assert.ok(bytes(b) <= MAX_BYTES_PUBLICO);
+  const m = msgLamina({ bosquejo: b, i: 499, sigla: "S".repeat(20), parte: 499 }, Date.now());
   assert.notEqual(validar(m), null);
-  assert.ok(JSON.stringify(m).length < 4000, String(JSON.stringify(m).length));
+  assert.ok(bytes(m) < 4096, String(bytes(m)));
 });

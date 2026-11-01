@@ -40,7 +40,7 @@ const entero = n => Number.isInteger(n) && n >= 0 && n < 500;
 const siglaValida = s => typeof s === "string" && /^[^<>]{1,20}$/.test(s);
 
 // Topes del bosquejo público: iguales a los de src/bosquejo/modelo.js (aquí no se importa para que la pantalla no cargue el modelo).
-const MAX_PUNTOS = 6, MAX_VERSOS = 6, MAX_TITULO = 120, MAX_FRASE = 160, MAX_RECUERDA = 200, MAX_ID = 40;
+const MAX_PUNTOS = 6, MAX_VERSOS = 20, MAX_TITULO = 120, MAX_FRASE = 160, MAX_RECUERDA = 200, MAX_ID = 40;
 const textoDe = (t, max, vacioOk) => typeof t === "string" && t.length <= max && (vacioOk || t.length > 0);
 const idValido = id => textoDe(id, MAX_ID, false);
 

@@ -4,7 +4,7 @@
 import { parseCita } from "../citas.js";
 import { esc } from "../ui.js";
 import { fechaLarga, proximoDomingo } from "../fechas.js";
-import { MAX, MAX_PUNTOS, MAX_VERSOS } from "./modelo.js";
+import { MAX, MAX_PUNTOS, MAX_VERSOS, MAX_BYTES_PUBLICO, bytesPublico } from "./modelo.js";
 
 const texto = t => (typeof t === "string" ? t : "");
 const puntoVacio = () => ({ frase: "", versos: "", explicacion: "", ilustracion: "" });
@@ -45,7 +45,7 @@ function previstaCita(txt) {
     : { html: malLi(t, r.error), malo: true, cita: null };
 }
 
-// ✓/✗ de los versículos de un punto (uno por línea). Del séptimo en adelante se marcan: el modelo solo admite 6 por punto.
+// ✓/✗ de los versículos de un punto (uno por línea). Los que pasan de MAX_VERSOS se marcan: el modelo no admite más por punto.
 function previstaVersos(txt) {
   const citas = [];
   let malo = false;
@@ -73,6 +73,12 @@ export function revisarCrudo(crudo) {
   const b = { id: "", domingoId: null, fecha: c.fecha, titulo: c.titulo, cita: cita.cita, intro: c.intro,
     puntos: c.puntos.map((p, i) => ({ frase: p.frase, versos: puntos[i].citas, explicacion: p.explicacion, ilustracion: p.ilustracion })),
     aplicacion: c.aplicacion, recuerda: c.recuerda, conclusion: c.conclusion, actualizado: "" };
+  // Si no cabe en un mensaje a la pantalla, el ✗ va en el último punto (allí suelen estar las citas que sobran).
+  if (puntos.length && bytesPublico(b) > MAX_BYTES_PUBLICO) {
+    const u = puntos[puntos.length - 1];
+    u.html += faltaLi("El bosquejo es demasiado largo para la pantalla de la iglesia: quita algunas citas o acorta las frases");
+    u.malo = true;
+  }
   return { b, malo: titulo.malo || cita.malo || puntos.some(p => p.malo), titulo, cita: { html: cita.html, malo: cita.malo },
     puntos: puntos.map(p => ({ html: p.html, malo: p.malo })) };
 }

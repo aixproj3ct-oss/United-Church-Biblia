@@ -105,14 +105,26 @@ test("un versículo mal escrito se marca con ✗ y bloquea el guardado", () => {
   assert.match(h, /id="p0-versos"[^>]*>ef 2 8\nxyz 99<\/textarea>/);
 });
 
-test("el séptimo versículo de un punto se marca con ✗ y bloquea el guardado", () => {
-  const siete = Array.from({ length: 7 }, (_, i) => `jn 3 ${i + 1}`).join("\n");
-  const r = revisarCrudo({ ...bosquejoACrudo(ejemplo()), puntos: [{ frase: "A", versos: siete, explicacion: "", ilustracion: "" }] });
+test("el versículo 21 de un punto se marca con ✗ y bloquea el guardado; 20 se pueden", () => {
+  const veintiuno = Array.from({ length: 21 }, (_, i) => `jn 3 ${i + 1}`).join("\n");
+  const r = revisarCrudo({ ...bosquejoACrudo(ejemplo()), puntos: [{ frase: "A", versos: veintiuno, explicacion: "", ilustracion: "" }] });
   assert.equal(r.malo, true);
-  assert.match(r.puntos[0].html, /Máximo 6 versículos por punto/);
+  assert.match(r.puntos[0].html, /Máximo 20 versículos por punto/);
   assert.equal(r.puntos[0].html.match(/✗/g).length, 1);
-  const seis = revisarCrudo({ ...bosquejoACrudo(ejemplo()), puntos: [{ frase: "A", versos: siete.split("\n").slice(0, 6).join("\n"), explicacion: "", ilustracion: "" }] });
-  assert.equal(seis.malo, false);
+  const veinte = revisarCrudo({ ...bosquejoACrudo(ejemplo()), puntos: [{ frase: "A", versos: veintiuno.split("\n").slice(0, 20).join("\n"), explicacion: "", ilustracion: "" }] });
+  assert.equal(veinte.malo, false);
+  assert.equal(veinte.b.puntos[0].versos.length, 20);
+});
+
+test("seis puntos con 20 citas y frases normales caben; si no caben en la pantalla, ✗ en el último punto", () => {
+  const citas = Array.from({ length: 20 }, (_, i) => `1 co 13 ${i + 1}-${i + 3}`).join("\n");
+  const p = frase => ({ frase, versos: citas, explicacion: "", ilustracion: "" });
+  const normal = revisarCrudo({ ...bosquejoACrudo(ejemplo()), puntos: Array.from({ length: 6 }, () => p("Una frase de punto de tamaño normal, con acentos aquí y allá")) });
+  assert.equal(normal.malo, false);
+  const largo = revisarCrudo({ ...bosquejoACrudo(ejemplo()), titulo: "ñ".repeat(120), recuerda: "ñ".repeat(200), puntos: Array.from({ length: 6 }, () => p("ñ".repeat(160))) });
+  assert.equal(largo.malo, true);
+  assert.equal(largo.puntos.slice(0, 5).some(x => x.malo), false);
+  assert.match(largo.puntos[5].html, /demasiado largo para la pantalla/);
 });
 
 test("la cita principal vacía es válida (null) y una mal escrita bloquea", () => {

@@ -5,7 +5,10 @@ import { fechaReal } from "../fechas.js";
 import { refDeCodigo } from "../pasaje.js";
 
 export const MAX_PUNTOS = 6;
-export const MAX_VERSOS = 6;
+export const MAX_VERSOS = 20;
+// Cada lámina viaja a la pantalla con el bosquejo público entero en un mensaje de ntfy (máximo 4096 bytes).
+// Este tope deja sitio al resto del mensaje; un bosquejo normal con 20 citas por punto pesa unos 2400 bytes.
+export const MAX_BYTES_PUBLICO = 3900;
 // Largo máximo de cada texto.
 export const MAX = { titulo: 120, frase: 160, recuerda: 200, nota: 4000 };
 
@@ -18,7 +21,7 @@ const texto = (t, max) => (typeof t === "string" ? t.trim().slice(0, max) : "");
 const citaDe = c => (c === null || c === undefined ? null : validoCita(c) && refDeCodigo(c.codigo) ? { codigo: c.codigo, etiqueta: c.etiqueta } : undefined);
 
 // Devuelve el bosquejo recortado y limpio, o null si no es válido (sin id, fecha que no existe, título vacío,
-// 0 o más de 6 puntos, un punto sin frase, o una cita mal formada). El título y la frase de cada punto son obligatorios
+// 0 o más de MAX_PUNTOS puntos, un punto sin frase, o una cita mal formada). El título y la frase de cada punto son obligatorios
 // porque la pantalla de la iglesia no acepta láminas sin ellos.
 export function sanearBosquejo(b) {
   if (!b || typeof b !== "object") return null;
@@ -65,6 +68,9 @@ export const publicoDe = b => ({
   id: b.id, fecha: b.fecha, titulo: b.titulo, cita: b.cita ? b.cita.codigo : null,
   puntos: b.puntos.map(p => ({ frase: p.frase, versos: p.versos.map(v => v.codigo) })), recuerda: b.recuerda,
 });
+
+// Lo que pesaría publicoDe(b) en el mensaje, en bytes (con un id del largo máximo, porque al revisar aún no lo tiene).
+export const bytesPublico = b => new TextEncoder().encode(JSON.stringify({ ...publicoDe(b), id: "x".repeat(40) })).length;
 
 // La cita principal (si hay) y luego los versículos de los puntos, en orden y sin repetir el mismo código.
 export function citasDe(b) {

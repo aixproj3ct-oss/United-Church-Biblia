@@ -69,11 +69,11 @@ test("sanearBosquejo rechaza lo inválido: sin id, fecha inexistente, cita mal f
   assert.equal(sanearBosquejo(null), null);
   assert.equal(sanearBosquejo("hola"), null);
 });
-test("sanearBosquejo acepta un bosquejo válido y limita a 6 versículos por punto", () => {
+test("sanearBosquejo acepta un bosquejo válido y limita a 20 versículos por punto", () => {
   const s = sanearBosquejo(ejemplo({ cita: v("EPH.2.8", "Efesios 2:8"),
-    puntos: [{ frase: "A", versos: Array.from({ length: 8 }, (_, i) => v(`ROM.3.${i + 1}`)) }] }));
+    puntos: [{ frase: "A", versos: Array.from({ length: 25 }, (_, i) => v(`ROM.3.${i + 1}`)) }] }));
   assert.equal(s.cita.codigo, "EPH.2.8");
-  assert.equal(s.puntos[0].versos.length, 6);
+  assert.equal(s.puntos[0].versos.length, 20);
   assert.equal(s.domingoId, null);
   assert.equal(s.puntos[0].explicacion, "");
 });
