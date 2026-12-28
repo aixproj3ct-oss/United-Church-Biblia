@@ -11,10 +11,11 @@ import { crearCanal, recientesHastaLograr } from "./src/proyeccion/canal.js";
 import { claveDe, temaTelefono } from "./src/bosquejo/cifrado.js";
 import { leerEnvio, enviarBosquejo, crearReceptor, mensajeRecibido } from "./src/bosquejo/envio.js";
 import { armarIndiceDesde, buscar, fichas, palabrasResaltar } from "./src/busqueda.js";
-import { proximoDomingo, fechaConAnio, repartirPorFecha } from "./src/fechas.js";
+import { fechaLarga, proximoDomingo, fechaConAnio, repartirPorFecha } from "./src/fechas.js";
 import { esc, aviso } from "./src/ui.js";
 import { MAX_PUNTOS, unirDomingo, recibirBosquejo } from "./src/bosquejo/modelo.js";
-import { vistaInicioBosquejo, vistaHistorialBosquejos, vistaFormBosquejo, revisarCrudo, cuando } from "./src/bosquejo/vistas.js";
+import { vistaInicioBosquejo, vistaHistorialBosquejos, vistaFormBosquejo, vistaAgenda, revisarCrudo, cuando } from "./src/bosquejo/vistas.js";
+import { INSTRUCCIONES, leerAgenda, citasQueNoEstan } from "./src/bosquejo/agenda.js";
 import { crearPresentacion, vistaPresentar, htmlContenido, htmlReloj } from "./src/bosquejo/presentar.js";
 import { LETRAS } from "./src/datos.js";
 import { proy, iniciarLector, conectarPantalla, hayPantalla, sinRespuesta, soltarPantalla, vistaLector, pintarLector,
@@ -327,8 +328,45 @@ function revisarFormBq() {
 // Vuelve a dibujar el formulario con lo escrito (al agregar o quitar un punto, o al recuperar un borrador), sin tocar la base de cambios.
 function repintarFormBq(crudo) {
   const y = $("#vista").scrollTop;
-  $("#vista").innerHTML = vistaFormBosquejo(bosquejoActual(), { maxPuntos: MAX_PUNTOS, crudo, presentar: bosquejoActual() ? botonPresentar(bosquejoActual()) : "", enviar: bosquejoActual() ? htmlEnviar() : "" });
+  $("#vista").innerHTML = vistaFormBosquejo(bosquejoActual(), { maxPuntos: MAX_PUNTOS, crudo, revisar: revisarBq, presentar: bosquejoActual() ? botonPresentar(bosquejoActual()) : "", enviar: bosquejoActual() ? htmlEnviar() : "" });
   $("#vista").scrollTop = y; revisarFormBq();
+}
+
+// ---------- Pasar de la agenda ----------
+let textoAgenda = "";  // lo pegado: sigue ahí si se sale un momento a buscar algo
+let revisarBq = [];    // lo que hay que mirar en el formulario recién llenado
+function errorAgenda(msg) { const e = $("#a-error"); if (e) { e.textContent = msg; e.hidden = !msg; } }
+function ponerAgenda(texto) { textoAgenda = texto; const c = $("#a-texto"); if (c) c.value = texto; errorAgenda(""); }
+async function copiarInstrucciones() {
+  try { await navigator.clipboard.writeText(INSTRUCCIONES); aviso("Instrucciones copiadas. Pégalas en ChatGPT o Gemini.", 5000); }
+  catch (e) { console.error("Copiar instrucciones:", e); aviso("Este dispositivo no dejó copiar las instrucciones. Intenta otra vez.", 6000); }
+}
+async function pegarAgenda() {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t.trim()) return errorAgenda("No hay nada copiado. Copia primero la respuesta de la IA.");
+    ponerAgenda(t);
+  } catch (e) { console.error("Pegar:", e); errorAgenda("No pude leer lo copiado. Deja el dedo sobre el cuadro y elige «Pegar»."); }
+}
+// Lee el texto y abre un bosquejo nuevo con los campos llenos. No guarda nada: eso lo decide el pastor.
+async function llenarDeAgenda() {
+  const r = leerAgenda(textoAgenda);
+  if (r.error) return errorAgenda(r.error);
+  const medio = leerBorradorBq();
+  if (medio?.crudo && medio.sel === null && !await confirmar("Tienes otro bosquejo nuevo sin guardar. ¿Reemplazarlo por este?", "Sí, reemplazar", "Cancelar")) return;
+  const { b } = revisarCrudo(r.crudo);
+  const sigla = await biblias.principal();
+  const faltan = sigla ? await citasQueNoEstan([b.cita, ...b.puntos.flatMap(p => p.versos)].filter(Boolean), (c, n) => biblias.capitulo(sigla, c, n)) : [];
+  if (vista !== "bosquejo" || pantB !== "agenda") return; // cambió de pantalla mientras se leía
+  borrarBorradorBq();
+  ponerSub({ editandoB: true }); history.replaceState(estadoNav(), "", "#" + vista); // «Atrás» vuelve a Bosquejo, no aquí
+  pintar();
+  const fecha = crudoDeForm().fecha;
+  revisarBq = [`Quedó para el ${fechaLarga(fecha)}. Si es otro día, cambia la fecha.`,
+    ...(faltan.length ? [`No están en tu Biblia ${sigla}: ${faltan.join(", ")}.`] : []), ...r.avisos];
+  repintarFormBq({ ...r.crudo, fecha }); guardarBorradorBq();
+  $("#vista").scrollTop = 0; textoAgenda = "";
+  aviso("Campos llenos. Revísalos y guarda.", 5000);
 }
 const mismoCrudo = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function hayCambiosBq() {
@@ -358,6 +396,7 @@ async function ofrecerBorradorBq() {
 }
 
 function vistaBosquejo() {
+  if (!editandoB && pantB === "agenda") return vistaAgenda(textoAgenda);
   if (!editandoB) return pantB === "historial" ? vistaHistorialBosquejos(almacen.bosquejos(), { hoy: hoyISO() })
     : `${saludo()}${vistaInicioBosquejo(almacen.bosquejos(), { hoy: hoyISO(), presentar: botonPresentar })}`;
   const b = bosquejoActual();
@@ -774,6 +813,7 @@ function pintar() {
   if (vista === "presentar") { pintarHerramientas(); pintarMasTexto(); }
   document.querySelectorAll(".nav [data-ir]").forEach(b => b.classList.toggle("activa", b.dataset.ir === vista));
   if (vista === "domingo" && editando) { previstaDomingo(); baseEd = valoresEditor(); }
+  revisarBq = [];
   if (vista === "bosquejo" && editandoB) { revisarFormBq(); baseBq = crudoDeForm(); }
   if (vista === "biblia") pista();
   if (vista === "config") pintarVersiones();
@@ -889,6 +929,10 @@ document.addEventListener("click", async ev => {
   if (d.verDomingo) return entrar({ pantD: "plan", verDomingo: d.verDomingo });
   if (t.hasAttribute("data-historial-dom")) return entrar({ pantD: "historial" });
   if (t.hasAttribute("data-bq-historial")) return entrar({ pantB: "historial" });
+  if (t.hasAttribute("data-bq-agenda")) return entrar({ pantB: "agenda" });
+  if (t.id === "a-copiar") return copiarInstrucciones();
+  if (t.id === "a-pegar") return pegarAgenda();
+  if (t.id === "a-llenar") return llenarDeAgenda();
   if (d.tema) { almacen.guardarConfig({ tema: d.tema }); pintar(); return avisoGuardado(); }
   if (d.letra) { almacen.guardarConfig({ letra: d.letra }); pintar(); return avisoGuardado(); }
   if (d.orientacion) { almacen.guardarConfig({ orientacion: d.orientacion }); pintar(); fijarOrientacion(); return avisoGuardado(); }
@@ -992,6 +1036,7 @@ document.addEventListener("input", ev => {
   if (ev.target.id === "q") pista();
   if (ev.target.id === "d-citas") previstaDomingo();
   if (["d-fecha", "d-titulo", "d-citas"].includes(ev.target.id)) guardarBorradorEditor();
+  if (ev.target.id === "a-texto") { textoAgenda = ev.target.value; errorAgenda(""); }
   if (ev.target.closest?.("#f-bosquejo")) { revisarFormBq(); guardarBorradorBq(); }
 });
 
@@ -1058,6 +1103,14 @@ document.addEventListener("change", async ev => {
         : "No se pudo guardar la Biblia (¿falta espacio en la tablet?). La versión anterior sigue igual.", e?.cancelada ? 3500 : 8000);
     }
     return pintarVersiones();
+  }
+  if (ev.target.id === "a-archivo" && ev.target.files[0]) {
+    const inp = ev.target, archivo = inp.files[0];
+    inp.value = "";
+    if (archivo.size > 200000) return errorAgenda("Ese archivo es demasiado grande para ser un bosquejo.");
+    try { ponerAgenda(await archivo.text()); }
+    catch (e) { console.error("Leer bosquejo:", e); errorAgenda("No se pudo leer el archivo. Vuelve a elegirlo."); }
+    return;
   }
   if (ev.target.id !== "c-importar" || !ev.target.files[0]) return;
   const inp = ev.target;

@@ -140,6 +140,10 @@ input:focus,textarea:focus{outline:2px solid var(--avance);outline-offset:0}
 .bq-form .punto legend+*{clear:both}
 .bq-form .punto textarea{min-height:96px}.bq-form .punto .p-versos{min-height:84px}
 .bq-form .prevista:empty{display:none}
+.agenda label.btn{display:inline-flex;font-size:17px;color:var(--azul)}.agenda p{margin:0}.agenda .mal{color:var(--mal)}
+.revisar-imp{max-width:900px;margin:0 0 18px;padding:18px 22px}
+.revisar-imp h2{margin:0 0 8px;font-size:18px;font-weight:700;color:var(--tinta)}
+.revisar-imp ul{margin:0;padding-left:20px;display:grid;gap:6px}
 /* Biblia y búsqueda */
 #f-buscar{display:flex;align-items:center;gap:10px;padding:5px 5px 5px 16px;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px var(--borde)}
 #f-buscar:focus-within{outline:2px solid var(--avance)}

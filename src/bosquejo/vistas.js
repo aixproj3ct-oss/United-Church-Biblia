@@ -92,7 +92,8 @@ const filaBosquejo = (b, hoy) => `<li><button type="button" class="fila-n" data-
 // `presentar(b)`: HTML del botón de presentar (lo arma la app, que sabe si hay pantalla).
 export function vistaInicioBosquejo(bosquejos, { hoy, presentar = () => "" }) {
   const { actual: b, proximos, anteriores } = repartirPorFecha(bosquejos, hoy);
-  const nuevo = `<li><button type="button" class="fila-n accion" data-bq-abrir="">${ico("mas")}<span class="fila-t"><b>Nuevo bosquejo</b></span></button></li>`;
+  const nuevo = `<li><button type="button" class="fila-n accion" data-bq-abrir="">${ico("mas")}<span class="fila-t"><b>Nuevo bosquejo</b></span></button></li>
+    <li><button type="button" class="fila-n accion" data-bq-agenda>${ico("bosq")}<span class="fila-t"><b>Pasar de mi agenda</b></span></button></li>`;
   if (!b) return `<h1>Bosquejo</h1><p class="vacio">Todavía no hay bosquejos. Toca «Nuevo bosquejo» para escribir el primero.</p><ul class="grupo">${nuevo}</ul>`;
   const puntos = b.puntos.map((p, i) => `<li><span class="n">${i + 1}</span><span>${esc(p.frase)}</span></li>`).join("");
   return `<h1>Bosquejo</h1><section class="card ficha"><button type="button" class="ficha-c" data-bq-abrir="${esc(b.id)}">
@@ -102,6 +103,23 @@ export function vistaInicioBosquejo(bosquejos, { hoy, presentar = () => "" }) {
     ${proximos.length ? `<h2 class="sec">Próximos</h2><ul class="grupo">${proximos.map(x => filaBosquejo(x, hoy)).join("")}</ul>` : ""}
     <ul class="grupo mosaico">${anteriores.length ? `<li><button type="button" class="fila-n" data-bq-historial>${ico("hist")}<span class="fila-t"><b>Bosquejos anteriores</b></span><span class="cuantos">${anteriores.length}</span>${ico("der")}</button></li>` : ""}${nuevo}</ul>`;
 }
+// Pasar el sermón de la agenda: copiar las instrucciones para la IA y traer aquí lo que entregue (pegado o en un .txt).
+export const vistaAgenda = (pegado = "") => `<button type="button" class="atras" data-atras>${ico("izq")}Atrás</button><h1>Pasar de mi agenda</h1>
+  <div class="card form bq-form agenda">
+    <section class="parte"><h2>1 · Prepara la IA</h2>
+      <p>Copia las instrucciones y pégalas en ChatGPT o Gemini. Luego mándale la foto de tu agenda, o escribe ahí tu bosquejo.</p>
+      <div><button type="button" class="btn pri" id="a-copiar">Copiar instrucciones</button></div>
+      <p class="meta">No mandes nombres ni asuntos privados de la congregación.</p></section>
+    <section class="parte"><h2>2 · Trae el resultado</h2>
+      <p>Copia la respuesta de la IA y pégala aquí, o abre el archivo .txt.</p>
+      <div class="acciones"><button type="button" class="btn" id="a-pegar">Pegar</button>
+        <label class="btn">Abrir archivo .txt<input type="file" id="a-archivo" accept="text/plain,.txt" hidden></label></div>
+      <textarea id="a-texto" rows="10" aria-label="Respuesta de la IA" aria-describedby="a-error">${esc(pegado)}</textarea>
+      <p id="a-error" class="mal" role="alert" hidden></p>
+      <div class="acciones"><button type="button" class="btn pri" id="a-llenar">Llenar el bosquejo</button></div>
+      <p class="meta">Podrás revisarlo todo antes de guardar.</p></section>
+  </div>`;
+
 // "Hoy · domingo, 27 de diciembre", "Próximo · …" o "Último · …".
 export const cuando = (f, hoy) => `${f === hoy ? "Hoy" : f > hoy ? "Próximo" : "Último"} · ${fechaLarga(f)}`;
 
@@ -131,12 +149,14 @@ function htmlPunto(p, i, rev, quitar) {
 // El formulario guiado. `b` es el bosquejo que se edita (null = nuevo); `crudo`, si viene, manda sobre `b`
 // (para volver a dibujarlo sin perder lo escrito). Los ✓/✗ ya vienen puestos; la app los actualiza al escribir.
 // `presentar`: HTML del botón "Presentar bosquejo" (lo arma la app, que sabe si hay pantalla); va bajo el título.
+// `revisar`: lo que hay que mirar después de pasar el bosquejo de la agenda (textos).
 // `enviar`: HTML del botón "Enviar a la tablet" (lo arma la app, que sabe el estado del envío); va junto al anterior.
-export function vistaFormBosquejo(b, { maxPuntos = MAX_PUNTOS, crudo = null, presentar = "", enviar = "" } = {}) {
+export function vistaFormBosquejo(b, { maxPuntos = MAX_PUNTOS, crudo = null, presentar = "", enviar = "", revisar = [] } = {}) {
   const c = crudo ? normalizarCrudo(crudo, maxPuntos) : bosquejoACrudo(b);
   const rev = revisarCrudo(c);
   const n = c.puntos.length;
   return `<button type="button" class="atras" data-atras>${ico("izq")}Atrás</button><h1>${b ? "Editar bosquejo" : "Nuevo bosquejo"}</h1><div class="acciones bq-acc">${presentar}${enviar}</div>
+    ${revisar.length ? `<section class="card revisar-imp" role="status"><h2>Revisa antes de guardar</h2><ul>${revisar.map(r => `<li>${esc(r)}</li>`).join("")}</ul></section>` : ""}
     <form id="f-bosquejo" class="card form bq-form" novalidate>
       <section class="parte"><h2>1 · Título, fecha y cita principal</h2>
         ${campo("b-titulo", "Título del sermón", true,
