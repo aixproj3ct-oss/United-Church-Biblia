@@ -31,93 +31,94 @@ function reloj() {
   };
 }
 
-class ES {
+class WS {
   static todos = [];
-  constructor(url) { this.url = url; this.cerrado = false; this.readyState = 0; this.oyentes = {}; ES.todos.push(this); }
-  addEventListener(tipo, f) { (this.oyentes[tipo] ??= []).push(f); }
-  emitir(tipo) { this.oyentes[tipo]?.forEach(f => f({})); }
+  constructor(url) { this.url = url; this.cerrado = false; this.readyState = 0; this.enviados = []; WS.todos.push(this); }
+  send(x) { this.enviados.push(x); }
+  abre() { this.readyState = 1; this.onopen(); }
+  cae() { this.readyState = 3; this.onclose({}); }
   close() { this.cerrado = true; this.readyState = 2; }
 }
-const canalCon = (r, extra = {}) => crearCanal("uc-proy-t", { EventSource: ES, setTimeout: r.setTimeout, clearTimeout: r.clearTimeout, ahora: r.ahora, ...extra });
+const canalCon = (r, extra = {}) => crearCanal("uc-proy-t", { WebSocket: WS, setTimeout: r.setTimeout, clearTimeout: r.clearTimeout, ahora: r.ahora, ...extra });
 
 // ---------- A1: reconexión ----------
 
-test("A1: si EventSource se cierra (readyState 2) reabre con espera creciente 1, 2, 5, 10, 30 s y 30 s de tope", async () => {
-  ES.todos = [];
+test("A1: si la conexión se cierra reabre con espera creciente 1, 2, 5 y 10 s, con 10 s de tope", async () => {
+  WS.todos = [];
   const r = reloj(), estados = [], reconexiones = [];
   canalCon(r).escuchar(() => {}, e => estados.push(e), () => reconexiones.push(r.ahora()));
-  assert.equal(ES.todos.length, 1);
-  for (const espera of [1000, 2000, 5000, 10000, 30000, 30000]) {
-    const es = ES.todos.at(-1), n = ES.todos.length;
-    es.readyState = 2; es.onerror();
-    assert.equal(es.cerrado, true);
+  assert.equal(WS.todos.length, 1);
+  for (const espera of [1000, 2000, 5000, 10000, 10000, 10000]) {
+    const n = WS.todos.length;
+    WS.todos.at(-1).cae();
     await r.avanzar(espera - 1);
-    assert.equal(ES.todos.length, n, `antes de ${espera} ms no reabre`);
+    assert.equal(WS.todos.length, n, `antes de ${espera} ms no reabre`);
     await r.avanzar(1);
-    assert.equal(ES.todos.length, n + 1, `a los ${espera} ms reabre`);
+    assert.equal(WS.todos.length, n + 1, `a los ${espera} ms reabre`);
   }
   assert.deepEqual(estados, Array(6).fill(false));
-  ES.todos.at(-1).onopen();
+  WS.todos.at(-1).abre();
   assert.deepEqual(estados.slice(-1), [true]);
   assert.equal(reconexiones.length, 1, "avisa una vez que se reconectó");
   // al conectar se reinicia la espera: la próxima caída vuelve a 1 s
-  const es = ES.todos.at(-1), n = ES.todos.length;
-  es.readyState = 2; es.onerror();
+  const n = WS.todos.length;
+  WS.todos.at(-1).cae();
   await r.avanzar(1000);
-  assert.equal(ES.todos.length, n + 1);
+  assert.equal(WS.todos.length, n + 1);
 });
 
-test("A1: con readyState 0 el navegador reintenta solo (no se abre otra conexión), pero se avisa al reabrir", async () => {
-  ES.todos = [];
-  const r = reloj(), reconexiones = [];
-  canalCon(r).escuchar(() => {}, () => {}, () => reconexiones.push(1));
-  const es = ES.todos[0];
-  es.readyState = 0; es.onerror();
-  await r.avanzar(5000);
-  assert.equal(ES.todos.length, 1);
-  es.onopen();
-  assert.equal(reconexiones.length, 1);
-});
-
-test("A1: 90 s sin ninguna señal reconectan; keepalive y open cuentan como señal de vida", async () => {
-  ES.todos = [];
-  const r = reloj(), estados = [], reconexiones = [];
-  canalCon(r).escuchar(() => {}, e => estados.push(e), () => reconexiones.push(1));
-  const es1 = ES.todos[0];
-  es1.onopen();
-  await r.avanzar(60000);
-  es1.emitir("keepalive"); // lo que manda ntfy cada 45 s: no llega a onmessage, hay que escucharlo aparte
-  await r.avanzar(60000);
-  es1.onmessage({ data: JSON.stringify({ event: "keepalive" }) });
-  await r.avanzar(60000);
-  es1.onmessage({ data: JSON.stringify({ event: "open" }) });
-  await r.avanzar(85000);
-  assert.equal(ES.todos.length, 1, "con señales de vida cada menos de 90 s no reconecta");
-  await r.avanzar(20000);
-  assert.equal(ES.todos.length, 2, "pasados 90 s en silencio reabre");
-  assert.equal(es1.cerrado, true);
+test("A1: cada 15 s manda ping; mientras le contesten no reconecta, y 40 s sin ninguna señal reconectan", async () => {
+  WS.todos = [];
+  const r = reloj(), estados = [], reconexiones = [], recibidos = [];
+  canalCon(r).escuchar(m => recibidos.push(m), e => estados.push(e), () => reconexiones.push(1));
+  const ws1 = WS.todos[0];
+  ws1.abre();
+  for (let k = 0; k < 20; k++) { await r.avanzar(15000); assert.equal(ws1.enviados.length, k + 1); ws1.onmessage({ data: "pong" }); }
+  assert.deepEqual([...new Set(ws1.enviados)], ["ping"]);
+  assert.equal(recibidos.length, 0, "el pong no es un mensaje");
+  assert.equal(WS.todos.length, 1, "5 minutos sin mensajes pero con pong: la conexión sigue");
+  await r.avanzar(35000);
+  assert.equal(WS.todos.length, 1);
+  await r.avanzar(11000);
+  assert.equal(WS.todos.length, 2, "pasados 40 s en silencio reabre");
+  assert.equal(ws1.cerrado, true);
   assert.equal(estados.at(-1), false);
-  ES.todos[1].onopen();
+  WS.todos[1].abre();
   assert.equal(reconexiones.length, 1);
   assert.equal(estados.at(-1), true);
 });
 
 test("A1: lo que llega de una conexión vieja se ignora y cerrar() cancela todo", async () => {
-  ES.todos = [];
+  WS.todos = [];
   const r = reloj(), recibidos = [];
   const cerrar = canalCon(r).escuchar(m => recibidos.push(m));
-  const es1 = ES.todos[0];
-  es1.readyState = 2; es1.onerror();
+  const ws1 = WS.todos[0];
+  ws1.cae();
   await r.avanzar(1000);
-  es1.onmessage({ data: JSON.stringify({ event: "message", message: JSON.stringify(msgEspera(1)) }) });
+  ws1.onmessage({ data: JSON.stringify(msgEspera(1)) }); ws1.onclose({});
   assert.equal(recibidos.length, 0);
-  ES.todos[1].onmessage({ data: JSON.stringify({ event: "message", message: JSON.stringify(msgEspera(1)) }) });
+  WS.todos[1].onmessage({ data: JSON.stringify(msgEspera(1)) });
   assert.equal(recibidos.length, 1);
-  const es2 = ES.todos[1];
-  es2.readyState = 2; es2.onerror();
+  WS.todos[1].cae();
   cerrar();
   await r.avanzar(200000);
-  assert.equal(ES.todos.length, 2, "tras cerrar no reabre ni vigila");
+  assert.equal(WS.todos.length, 2, "tras cerrar no reabre ni vigila");
+});
+
+test("A1: publicar con éxito reabre la escucha sin esperar el reintento", async () => {
+  WS.todos = [];
+  const r = reloj(), canal = canalCon(r, { fetch: async () => ({ ok: true, status: 200 }) });
+  const cerrar = canal.escuchar(() => {});
+  await canal.publicar(msgEspera(1));
+  assert.equal(WS.todos.length, 1, "con la conexión abierta no hace nada");
+  WS.todos[0].cae();
+  await canal.publicar(msgEspera(2));
+  assert.equal(WS.todos.length, 2);
+  await r.avanzar(1000);
+  assert.equal(WS.todos.length, 2, "el reintento pendiente se canceló");
+  WS.todos[1].cae(); cerrar();
+  await canal.publicar(msgEspera(3));
+  assert.equal(WS.todos.length, 2, "tras cerrar no reabre");
 });
 
 // ---------- A2: publicar ----------
@@ -145,7 +146,7 @@ test("A2: el tiempo límite también funciona con AbortSignal.timeout real", asy
 test("A2: sin red (fetch falla) es tipo red; 429 es tipo rechazo con su código", async () => {
   await assert.rejects(crearCanal("t", { fetch: async () => { throw new TypeError("Failed to fetch"); } }).publicar(msgEspera(1)), e => e.tipo === "red");
   await assert.rejects(crearCanal("t", { fetch: async () => ({ ok: false, status: 429 }) }).publicar(msgEspera(1)),
-    e => e.tipo === "rechazo" && e.codigo === 429 && /ntfy 429/.test(e.message));
+    e => e.tipo === "rechazo" && e.codigo === 429 && /canal 429/.test(e.message));
   await crearCanal("t", { fetch: async () => ({ ok: true, status: 200 }) }).publicar(msgEspera(1));
   const e = errorCanal("red", "x");
   assert.equal("codigo" in e, false);
@@ -153,11 +154,11 @@ test("A2: sin red (fetch falla) es tipo red; 429 es tipo rechazo con su código"
 
 // ---------- A3: recientes con estado y arranque ----------
 
-const lineas = ms => ms.map(m => JSON.stringify({ event: "message", message: JSON.stringify(m) })).join("\n");
+const lineas = ms => ({ mensajes: ms.map(m => JSON.stringify(m)) });
 
 test("A3: recientesConEstado dice si falló; recientes y ultimo siguen igual", async () => {
   const ms = [msgPasaje({ codigo: "JHN.3.16", sigla: "TLA", completo: false }, 10), msgEstado({ codigo: "JHN.3.16", partes: 1, parte: 0 }, 11)];
-  const bien = crearCanal("t", { fetch: async () => ({ ok: true, status: 200, text: async () => lineas(ms) }) });
+  const bien = crearCanal("t", { fetch: async () => ({ ok: true, status: 200, json: async () => lineas(ms) }) });
   const r1 = await bien.recientesConEstado("tablet");
   assert.equal(r1.ok, true);
   assert.deepEqual(r1.mensajes.map(m => m.t), [10]);
@@ -168,7 +169,7 @@ test("A3: recientesConEstado dice si falló; recientes y ultimo siguen igual", a
     assert.equal(await mal.ultimo("tablet"), null);
   }
   // vacío pero bien: ok true (no es un fallo)
-  assert.deepEqual(await crearCanal("t", { fetch: async () => ({ ok: true, text: async () => "" }) }).recientesConEstado("tablet"), { mensajes: [], ok: true });
+  assert.deepEqual(await crearCanal("t", { fetch: async () => ({ ok: true, json: async () => ({ mensajes: [] }) }) }).recientesConEstado("tablet"), { mensajes: [], ok: true });
 });
 
 test("A3: si pedir lo reciente falla se reintenta cada 10 s hasta lograrlo", async () => {
@@ -338,12 +339,12 @@ async function prepararLector({ falla = null, biblias = bibliasFalsas() } = {}) 
   L.soltarPantalla();
   Object.assign(L.proy, { respuesta: null, codigo: null, completo: null, sigla: null, partes: 1, parte: 0 });
   const r = reloj(), publicados = [];
-  let oyente = null;
-  const canal = { publicar: async m => { if (falla) throw falla; publicados.push(m); }, escuchar: cb => { oyente = cb; return () => {}; } };
+  let oyente = null, conexion = null;
+  const canal = { publicar: async m => { if (falla) throw falla; publicados.push(m); }, escuchar: (cb, estado) => { oyente = cb; conexion = estado; estado?.(true); return () => {}; } };
   L.iniciarLector({ almacen: almacenFalso, biblias, ahora: r.ahora, esperar: r.setTimeout, crearCanal: () => canal });
   L.conectarPantalla();
   await L.pintarLector(lectura());
-  return { r, publicados, llega: m => oyente(m) };
+  return { r, publicados, llega: m => oyente(m), conexion: ok => conexion(ok) };
 }
 const estadoDe = (codigo, extra = {}) => msgEstado({ codigo, partes: 1, parte: 0, sigla: "TLA", completo: false, ...extra }, 1);
 
@@ -385,17 +386,54 @@ test("A8: si publicar falla por red queda Sin respuesta y el aviso de sin conexi
   assert.match(elementos["#aviso"].textContent, /Sin conexión/);
 });
 
-test("A8: si ntfy rechaza, el aviso trae el código", async () => {
-  await prepararLector({ falla: errorCanal("rechazo", "ntfy 500", 500) });
+test("A8: si el canal rechaza, el aviso trae el código", async () => {
+  await prepararLector({ falla: errorCanal("rechazo", "canal 500", 500) });
   await L.proyectarActual();
   assert.equal(elementos["#aviso"].textContent, "El servicio de mensajes rechazó el envío (código 500)");
   assert.equal(L.estadoEnvio().tipo, "sin");
 });
 
-test("A8: 429 (límite de mensajes) y 401/403 (clave mala) se explican en español", () => {
-  assert.match(L.textoFallo(errorCanal("rechazo", "ntfy 429", 429)), /demasiados mensajes.*clave de ntfy/);
-  assert.match(L.textoFallo(errorCanal("rechazo", "ntfy 401", 401)), /clave de ntfy no es válida/);
-  assert.match(L.textoFallo(errorCanal("rechazo", "ntfy 403", 403)), /clave de ntfy no es válida/);
+test("A8: 429 y 403 se explican en español y no le echan la culpa al wifi", () => {
+  assert.match(L.textoFallo(errorCanal("rechazo", "canal 429", 429)), /demasiados mensajes/);
+  assert.match(L.textoFallo(errorCanal("rechazo", "canal 403", 403)), /no aceptó a esta app \(código 403\)\. No es el wifi/);
+  assert.match(L.textoFallo(errorCanal("red", "x")), /servicio de mensajes.*wifi tenga internet/);
+});
+
+// ---------- «Probar conexión» ----------
+
+test("probar conexión: si la tablet no escucha no culpa a la pantalla, y al reconectar pregunta otra vez", async () => {
+  const uno = await prepararLector(); uno.conexion(false);
+  const p = L.probarConexion(); await vaciar(); await uno.r.avanzar(6000);
+  assert.match((await p).texto, /todavía no recibe/);
+  const dos = await prepararLector(); dos.conexion(false);
+  const q = L.probarConexion(); await vaciar(); dos.conexion(true);
+  assert.equal(dos.publicados.length, 2);
+  dos.llega(msgEstado({ espera: true }, 1));
+  assert.equal((await q).ok, true);
+});
+
+test("probar conexión: buena si la pantalla contesta, y no cambia lo que se ve", async () => {
+  const { publicados, llega } = await prepararLector();
+  const p = L.probarConexion(); await vaciar();
+  assert.deepEqual(publicados.map(m => m.tipo), ["consulta"]);
+  llega(msgEstado({ espera: true }, 1));
+  assert.equal((await p).ok, true);
+  assert.equal(L.proy.activo, false);
+});
+
+test("probar conexión: dice qué parte falla", async () => {
+  const uno = await prepararLector();
+  const p = L.probarConexion(); await vaciar(); await uno.r.avanzar(6000);
+  let x = await p;
+  assert.equal(x.ok, false);
+  assert.match(x.texto, /salió bien, pero la pantalla no contestó.*UC-2345-6789/);
+  const dos = await prepararLector();
+  const q = L.probarConexion(); await vaciar(); dos.llega(msgEstado({ error: "reloj" }, 1));
+  assert.match((await q).texto, /contestó, pero hay un problema: La hora de la tablet/);
+  await prepararLector({ falla: errorCanal("red", "x") });
+  assert.match((await L.probarConexion()).texto, /wifi tenga internet/);
+  await prepararLector({ falla: errorCanal("rechazo", "canal 403", 403) });
+  assert.match((await L.probarConexion()).texto, /código 403/);
 });
 
 test("A8: errores de la pantalla se muestran en español", async () => {

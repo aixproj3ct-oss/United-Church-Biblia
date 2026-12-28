@@ -10,7 +10,8 @@ import { LETRAS } from "./datos.js";
 const $ = s => document.querySelector(s);
 const enc = o => encodeURIComponent(JSON.stringify(o));
 const ic = (id, extra = "") => `<svg class="ico" ${extra}><use href="#i-${id}"/></svg>`;
-const SIN_RED = "Sin conexión: no se pudo enviar a la pantalla";
+const SIN_RED = "Sin conexión con el servicio de mensajes: no se envió. Revisa que el wifi tenga internet";
+const SIN_WIFI = "Sin conexión: la tablet no tiene internet. Revisa el wifi";
 const CLAVE_PROY = "uc-proy"; // sessionStorage: qué se está proyectando (solo referencias, nunca texto bíblico)
 const ERRORES = {
   mostrar: "La pantalla no pudo mostrar el pasaje",
@@ -31,6 +32,7 @@ let canal = null, cerrar = null, almacen = null, biblias = null;
 let enEstadoBosquejo = null, enProyectarPasaje = null;
 export const alEstadoBosquejo = fn => { enEstadoBosquejo = typeof fn === "function" ? fn : null; };
 export const alProyectarPasaje = fn => { enProyectarPasaje = typeof fn === "function" ? fn : null; };
+let escuchando = false, enPrueba = null, enReconectar = null; // ¿llega lo que manda la pantalla?; «Probar conexión» en curso
 let mostrada = { lectura: null, sigla: null }, principal = null, listo = Promise.resolve(), gen = 0, envioNo = 0;
 // Reloj, temporizador y fábrica del canal se inyectan para probar sin esperar ni red.
 let ahora = () => Date.now(), esperar = (f, ms) => setTimeout(f, ms), fabricaCanal = crearCanal;
@@ -71,6 +73,7 @@ function cambio() { guardarProy(); pintarBarra(); }
 function recibirEstado(m) {
   if (m.de !== "pantalla" || m.tipo !== "estado") return;
   proy.respuesta = ahora();
+  enPrueba?.(m);
   if (m.bosquejo !== undefined) return enEstadoBosquejo?.(m); // una lámina del bosquejo: la lógica del pasaje no se entera
   if (m.espera && enEstadoBosquejo?.(m) === true) return; // hay una presentación del bosquejo y se hizo cargo
   if (m.espera) { // la pantalla quedó en espera por su cuenta (se reinició o pulsaron Esc en la PC)
@@ -94,11 +97,16 @@ function recibirEstado(m) {
 }
 
 export function conectarPantalla() {
-  cerrar?.(); cerrar = canal = null;
+  cerrar?.(); cerrar = canal = null; escuchando = false;
   const codigo = almacen.config().pantalla;
   if (!codigo) return;
   canal = fabricaCanal(temaDe(codigo));
-  cerrar = canal.escuchar(recibirEstado, undefined, consultarPantalla);
+  const mio = canal;
+  cerrar = canal.escuchar(recibirEstado, ok => {
+    if (mio !== canal) return;
+    escuchando = ok;
+    if (ok && enPrueba) preguntar(); // la respuesta anterior pudo perderse mientras no se escuchaba
+  }, () => { consultarPantalla(); enReconectar?.(); });
   consultarPantalla(); // tras recargar con algo proyectado: que la pantalla diga qué muestra
 }
 // Pregunta a la pantalla qué muestra (solo si la tablet cree que hay algo proyectado). La respuesta llega por recibirEstado.
@@ -106,7 +114,30 @@ export function consultarPantalla() {
   if (!canal || !proy.activo) return;
   canal.publicar(msgConsulta(ahora())).catch(() => { /* sin red: la barra ya dice "Sin confirmar" */ });
 }
+const preguntar = () => canal.publicar(msgConsulta(ahora())).catch(() => { /* sin red: lo dirá la espera */ });
+// Se llama cuando la tablet vuelve a escuchar tras una caída (la presentación del bosquejo pregunta qué quedó en pantalla).
+export const alReconectarPantalla = fn => { enReconectar = typeof fn === "function" ? fn : null; };
 export const hayPantalla = () => !!canal;
+
+// «Probar conexión»: pregunta a la pantalla qué muestra (no cambia lo que se ve) y espera su respuesta hasta `plazo` ms.
+// Devuelve { ok, texto } diciendo qué parte falla: el internet, el servicio o la pantalla.
+export async function probarConexion({ plazo = 6000 } = {}) {
+  if (!canal) return { ok: false, texto: "Escribe primero el código de la pantalla." };
+  let contestar;
+  const respuesta = new Promise(res => { contestar = res; });
+  const mia = m => contestar(m);
+  enPrueba = mia;
+  try {
+    try { await canal.publicar(msgConsulta(ahora())); }
+    catch (e) { return { ok: false, texto: `${textoFallo(e)}.` }; }
+    esperar(() => contestar(null), plazo);
+    const m = await respuesta;
+    if (!m && !escuchando) return { ok: false, texto: "La tablet puede enviar, pero todavía no recibe respuestas. Espera unos segundos y prueba otra vez." };
+    if (!m) return { ok: false, texto: `El mensaje salió bien, pero la pantalla no contestó. En la PC de proyección revisa que la página esté abierta y con internet, y que su código (tecla F2) sea ${almacen.config().pantalla}.` };
+    if (m.error) return { ok: false, texto: `La pantalla contestó, pero hay un problema: ${ERRORES[m.error] ?? ERRORES.mostrar}.` };
+    return { ok: true, texto: "Conexión buena: la pantalla de la iglesia contestó." };
+  } finally { if (enPrueba === mia) enPrueba = null; }
+}
 // El canal de la pantalla conectada (o null): la presentación del bosquejo publica por el mismo.
 export const canalPantalla = () => canal;
 
@@ -128,11 +159,11 @@ export function soltarPantalla() {
   guardarProy();
 }
 
-// Aviso según por qué falló publicar: ntfy rechazó (con su código) o no hubo red.
+// Aviso según por qué falló publicar: el canal rechazó (con su código) o no hubo red.
 export function textoFallo(e) {
-  if (e?.tipo !== "rechazo") return SIN_RED;
-  if (e.codigo === 429) return "Se mandaron demasiados mensajes. Espera unos segundos y vuelve a intentar. Si sigue, se acabó el límite del día: pon la clave de ntfy en Configuración.";
-  if (e.codigo === 401 || e.codigo === 403) return "La clave de ntfy no es válida. Revísala en Configuración → Pantalla de proyección.";
+  if (e?.tipo !== "rechazo") return globalThis.navigator?.onLine === false ? SIN_WIFI : SIN_RED;
+  if (e.codigo === 429) return "Se mandaron demasiados mensajes. Espera un minuto y vuelve a intentar";
+  if (e.codigo === 401 || e.codigo === 403) return `El servicio de mensajes no aceptó a esta app (código ${e.codigo}). No es el wifi ni la pantalla: hay que revisar el servicio`;
   return `El servicio de mensajes rechazó el envío (código ${e.codigo})`;
 }
 

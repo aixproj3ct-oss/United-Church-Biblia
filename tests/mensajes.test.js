@@ -165,7 +165,7 @@ test("una lamina de hace 7 h no se repite", () => {
   assert.deepEqual(paraArrancar([lam, msgParte(1, ahora - 7 * H + 1000)], ahora), []);
 });
 
-test("el mensaje lamina de un bosquejo al tope que deja la tablet (MAX_BYTES_PUBLICO) cabe en ntfy (4096 bytes)", () => {
+test("el mensaje lamina de un bosquejo al tope que deja la tablet (MAX_BYTES_PUBLICO) cabe en el canal (4096 bytes)", () => {
   const bytes = x => new TextEncoder().encode(JSON.stringify(x)).length;
   const b = {
     id: "x".repeat(40), fecha: "2026-10-25", titulo: "T".repeat(120), cita: "PSA.119.105-112",

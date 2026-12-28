@@ -1,5 +1,5 @@
 // Cifrado del bosquejo que viaja del teléfono a la tablet. La clave sale del código de enlace (UC-XXXX-XXXX):
-// quien no tiene el código solo ve texto sin sentido en ntfy. Usa solo Web Crypto, sin librerías.
+// quien no tiene el código solo ve texto sin sentido en el canal. Usa solo Web Crypto, sin librerías.
 import { normalizarCodigo } from "../proyeccion/mensajes.js";
 
 const SAL = "uc-bosquejo-v1";
@@ -8,7 +8,7 @@ const ITERACIONES = 150000;
 const aBase64 = bytes => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
 const deBase64 = txt => Uint8Array.from(atob(txt), c => c.charCodeAt(0));
 
-// Tema de ntfy del teléfono: sale de un hash del código, así el nombre del tema no revela el código
+// Tema del teléfono en el canal: sale de un hash del código, así el nombre del tema no revela el código
 // (con el código y la sal pública se podría derivar la clave). Código malo: mismo error que claveDe.
 export async function temaTelefono(codigo) {
   const cod = normalizarCodigo(codigo);

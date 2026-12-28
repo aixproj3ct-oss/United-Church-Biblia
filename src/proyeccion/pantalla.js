@@ -1,4 +1,4 @@
-// Pantalla de proyección (PC de EasyWorship): recibe por ntfy lo que el pastor proyecta y lo dibuja
+// Pantalla de proyección (PC de EasyWorship): recibe por el canal lo que el pastor proyecta y lo dibuja
 // en una lámina 16:9 con la Biblia cargada en esta PC. El texto bíblico nunca viaja por la red.
 import { crearBiblias } from "../biblias.js";
 import { cargarBiblia, ErrorBiblia } from "../importar.js";
@@ -6,7 +6,6 @@ import { cargarPasaje, refDeCodigo, etiquetaRef } from "../pasaje.js";
 import { repartir, refDeParte } from "./partes.js";
 import { generarCodigo, temaDe, crearOrden, msgEstado, paraArrancar, crearRecargaDiferida } from "./mensajes.js";
 import { crearCanal, recientesHastaLograr } from "./canal.js";
-import { leerClave, guardarClave, normalizarClave, claveOculta } from "./clave.js";
 import { esc, aviso } from "../ui.js";
 import { laminasDe } from "../bosquejo/modelo.js";
 import { htmlTitulo, htmlRecuerda, htmlPunto, htmlEncabezado, TAMANOS_BOSQUEJO } from "./lamina-bosquejo.js";
@@ -25,16 +24,17 @@ function leerConf() {
 }
 function guardarConf(c) { try { localStorage.setItem(CLAVE, JSON.stringify(c)); } catch { /* sin almacenamiento */ } return c; }
 
+try { localStorage.removeItem("uc-ntfy-clave"); } catch { /* sin almacenamiento */ } // clave del servicio anterior: ya no se usa
 let conf = leerConf(), canal = null, cerrarCanal = null, orden = crearOrden(), cola = Promise.resolve();
 // Lo que está en pantalla. De un pasaje: { codigo, refBase, partes, tam, parte, sigla, completo, sinTexto, error }.
 // De una lámina del bosquejo: igual pero sin codigo y con bosq: { pub, i, lam, aviso } (pub = bosquejo público, i = índice en laminasDe).
 let actual = null;
-let conectado = null, fallaRecientes = false, gen = 0, cargando = false, ultimoAvisoReloj = 0;
+let conectado = null, fallaRecientes = false, fallaEnvio = null, gen = 0, cargando = false, ultimoAvisoReloj = 0;
 const recarga = crearRecargaDiferida(() => location.reload());
 function escalar() { document.documentElement.style.setProperty("--s", Math.min(innerWidth / 1920, innerHeight / 1080)); }
 function pintarFondo() { $("#foto").src = urlFondo(conf.fondo); }
 // Punto discreto en la lámina de espera: sin conexión con el servicio de mensajes (no hay texto grande en pantalla).
-function pintarPunto() { $("#sin-conexion").hidden = !(conectado === false || fallaRecientes); }
+function pintarPunto() { $("#sin-conexion").hidden = !(conectado === false || fallaRecientes || fallaEnvio); }
 
 const htmlBloques = bs => bs.map(b => `<span class="vers${b.sigla ? " relleno" : ""}">${b.cont ? "" : `<b class="num">${esc(b.etiqueta)}</b>`}${esc(b.texto)}${b.sigla ? `<small class="de">${esc(b.sigla)}</small>` : ""}</span>`).join(" ");
 
@@ -123,7 +123,12 @@ function publicarEstado() {
   else enviarEstado({ codigo, partes: partes.length, parte, sigla, completo, sinTexto, error });
 }
 function enviarEstado(estado) {
-  canal?.publicar(msgEstado(estado)).catch(e => console.warn("No se pudo avisar a la tablet", e));
+  const c = canal;
+  const anotar = f => { if (c !== canal || f === fallaEnvio) return; fallaEnvio = f; pintarPunto(); pintarPanel(); };
+  c?.publicar(msgEstado(estado)).then(() => anotar(null), e => {
+    console.warn("No se pudo avisar a la tablet", e);
+    anotar(e?.tipo === "rechazo" ? `el servicio rechazó la respuesta (código ${e.codigo})` : "no hay internet o el servicio no responde");
+  });
 }
 
 // Calcula todo (carga, reparto, medidas) sin tocar lo que se ve. Devuelve el estado nuevo y qué dibujar.
@@ -242,13 +247,15 @@ async function cargarRecientes(mi) {
 async function conectar() {
   cerrarCanal?.();
   const mi = ++gen;
-  cargando = false; conectado = null; fallaRecientes = false; pintarPunto();
+  cargando = false; conectado = null; fallaRecientes = false; fallaEnvio = null; pintarPunto();
   canal = crearCanal(temaDe(conf.codigo));
   orden = crearOrden();
   cerrarCanal = canal.escuchar(encolar, ok => { conectado = ok; pintarPunto(); pintarPanel(); }, () => cargarRecientes(mi));
   await cargarRecientes(mi); // al abrir o recargar: el último pasaje (o espera) y los cambios de parte posteriores
 }
 
+const textoConexion = () => conectado === null ? "Conectando…" : !conectado ? "Sin conexión con el servicio de mensajes: revisa el internet de esta PC"
+  : fallaEnvio ? `Conectada, pero no puede contestarle a la tablet: ${fallaEnvio}` : "Conectada";
 async function pintarPanel() {
   const p = $("#panel");
   if (p.hidden) return;
@@ -256,12 +263,8 @@ async function pintarPanel() {
   p.innerHTML = `<h2>Código de conexión</h2>
     <div class="codigo">${esc(conf.codigo)}</div>
     <small>Escríbelo una vez en la tablet: Configuración → Pantalla de proyección.</small><br>
-    <small><span class="punto ${conectado ? "ok" : ""}"></span>${conectado ? "Conectada" : "Sin conexión"}</small><br>
+    <small><span class="punto ${conectado && !fallaEnvio ? "ok" : ""}"></span>${esc(textoConexion())}</small><br>
     <button data-accion="nuevo-codigo">Nuevo código</button>
-    <h2>Clave de ntfy</h2>
-    ${leerClave() ? `<small>Guardada: ${esc(claveOculta(leerClave()))}</small><br><button data-accion="quitar-clave">Quitar la clave</button>`
-      : `<small>Opcional. Con la clave de la cuenta de ntfy no se acaba el límite gratis de mensajes del día.</small><br>
-    <input id="p-clave" type="password" placeholder="tk_…" autocomplete="off" spellcheck="false" maxlength="70"> <button data-accion="guardar-clave">Guardar clave</button>`}
     <h2>Versiones de la Biblia</h2>
     ${ms.length ? `<ul>${ms.map(m => `<li><b>${esc(m.sigla)}</b> · ${esc(m.nombre)} ${m.sigla === principal ? "<small>(principal)</small>" : `<button data-principal="${esc(m.sigla)}">Hacer principal</button>`}
       <button data-quitar="${esc(m.sigla)}">Quitar</button></li>`).join("")}</ul>` : "<small>No hay ninguna Biblia cargada.</small>"}
@@ -283,15 +286,6 @@ document.addEventListener("click", async ev => {
   if (t.dataset.accion === "nuevo-codigo") {
     if (!confirm("Con un código nuevo habrá que volver a escribirlo en la tablet. ¿Continuar?")) return;
     conf = guardarConf({ ...conf, codigo: generarCodigo() }); await conectar(); return pintarPanel();
-  }
-  if (t.dataset.accion === "guardar-clave") {
-    const clave = normalizarClave($("#p-clave").value);
-    if (!clave) return aviso("Esa clave no es válida: empieza con tk_ (ntfy.sh → Cuenta → Claves de acceso).");
-    aviso(guardarClave(clave) ? "Clave guardada" : "No se pudo guardar la clave"); return pintarPanel();
-  }
-  if (t.dataset.accion === "quitar-clave") {
-    if (!confirm("¿Quitar la clave de ntfy de esta PC?")) return;
-    guardarClave(""); return pintarPanel();
   }
   if (t.dataset.fondo) { conf = guardarConf({ ...conf, fondo: +t.dataset.fondo }); pintarFondo(); return pintarPanel(); }
   if (t.dataset.principal) { await biblias.hacerPrincipal(t.dataset.principal); return pintarPanel(); }

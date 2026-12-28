@@ -1,5 +1,5 @@
-// Envío del bosquejo del teléfono a la tablet por ntfy: el bosquejo se cifra, se parte en trozos y se junta al otro lado.
-// Cada mensaje de ntfy admite 4096 bytes; con 3000 caracteres de base64 (ASCII) más el armazón queda muy por debajo.
+// Envío del bosquejo del teléfono a la tablet por el canal: el bosquejo se cifra, se parte en trozos y se junta al otro lado.
+// Cada mensaje del canal admite 4096 bytes; con 3000 caracteres de base64 (ASCII) más el armazón queda muy por debajo.
 import { errorCanal } from "../proyeccion/canal.js";
 import { cifrar, descifrar } from "./cifrado.js";
 import { sanearBosquejo } from "./modelo.js";
@@ -51,7 +51,7 @@ export async function enviarBosquejo(canal, clave, b, { esperarConfirmacion = 80
     const partes = trozos(await cifrar(clave, b));
     for (let n = 0; n < partes.length; n++) {
       try { await canal.publicar({ v: 1, de: "telefono", tipo: "bosquejo", envio, n, total: partes.length, datos: partes[n], t: ahora() }); }
-      catch (e) { throw e?.tipo ? e : errorCanal("red", "Sin red o ntfy no respondió"); }
+      catch (e) { throw e?.tipo ? e : errorCanal("red", "Sin red o el canal no respondió"); }
     }
     const vencido = new Promise(res => { plazo = st(() => res("pendiente"), esperarConfirmacion); });
     return await Promise.race([confirmada, vencido]);

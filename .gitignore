@@ -1,2 +1,4 @@
 assets/logo-original.png
 .superpowers/
+.wrangler/
+canal/.dev.vars

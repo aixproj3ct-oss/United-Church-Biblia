@@ -72,6 +72,22 @@ test("reanudar: el mismo bosquejo vuelve a la lámina y la versión recordadas",
   assert.equal(ultima(b).i, 3);
   assert.equal(ultima(b).sigla, "TLA");
 });
+test("seguir presentando: si la lámina no llegó la manda otra vez; si está confirmada solo pregunta", async () => {
+  const falla = { activo: true, error: new Error("x") };
+  const p = preparar({ falla });
+  await p.pres.empezar(bosquejo(), "RVR1960"); // el domingo 27 de diciembre: no salió nada
+  assert.equal(p.pres.estado().envio, "sin");
+  falla.activo = false;
+  await p.pres.retomar();
+  assert.deepEqual(p.publicados.map(m => m.tipo), ["lamina"]);
+  p.pantalla(0);
+  assert.equal(p.pres.estado().envio, "ok");
+  await p.pres.retomar();
+  assert.deepEqual(p.publicados.map(m => m.tipo), ["lamina", "consulta"]);
+  p.pres.recibirEstado(msgEstado({ espera: true }, 1)); // la PC se reinició: quedó en espera
+  await p.pres.retomar();
+  assert.equal(p.publicados.at(-1).tipo, "lamina");
+});
 test("reanudar: el reloj de predicando sigue desde el inicio recordado", async () => {
   const sesion = sesionFalsa();
   const a = preparar({ sesion });

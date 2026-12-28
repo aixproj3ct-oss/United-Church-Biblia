@@ -1,0 +1,11 @@
+// Canal propio (Cloudflare Workers, plan gratis). Probar aquí: `npx wrangler dev`. Publicar: `npx wrangler deploy` (solo con OK del usuario).
+{
+  "name": "united-church-canal",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "preview_urls": false,
+  "vars": { "ORIGENES": "https://aixproj3ct-oss.github.io" },
+  "durable_objects": { "bindings": [{ "name": "TEMAS", "class_name": "Tema" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tema"] }],
+  "ratelimits": [{ "name": "LIMITE", "namespace_id": "7301", "simple": { "limit": 400, "period": 60 } }]
+}

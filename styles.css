@@ -150,6 +150,7 @@ html[data-tema="oscuro"] .dom-plan .enlace{color:var(--azul)}
 .lin:last-child{border:0}
 .version small{display:block;color:var(--sub);font-size:13px}
 .version .pill{align-self:center}
+.prueba{justify-content:flex-start;align-items:flex-start}.prueba[hidden]{display:none}.prueba .pill{flex:none}
 #c-previa{text-align:left}
 /* Lector a pantalla completa */
 body.en-lector{grid-template-columns:1fr}

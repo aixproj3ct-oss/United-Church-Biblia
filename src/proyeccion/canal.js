@@ -1,11 +1,14 @@
-// Canal en tiempo real entre la tablet y la pantalla, por ntfy.sh (gratuito, con CORS y SSE).
-// fetch, EventSource y el reloj se inyectan para probar sin red ni esperar.
+// Canal en tiempo real entre la tablet y la pantalla, por nuestro propio servicio (carpeta canal/, en Cloudflare).
+// Hasta diciembre de 2026 iba por ntfy.sh, que dejó de aceptar envíos hechos desde páginas web.
+// fetch, WebSocket y el reloj se inyectan para probar sin red ni esperar.
 import { leer as leerMensaje } from "./mensajes.js";
-import { leerClave } from "./clave.js";
 
-const ESPERAS = [1000, 2000, 5000, 10000, 30000]; // espera creciente entre reconexiones (la última es el tope)
+// Dirección del canal. Si cambia, hay que cambiarla también en connect-src de index.html y proyeccion.html (lo cuida una prueba).
+export const BASE = "https://united-church-canal.yo-soy-republicano.workers.dev";
 
-// Error de publicar: tipo "red" (no hubo conexión o no respondió a tiempo) o "rechazo" (ntfy contestó con un código de error).
+const ESPERAS = [1000, 2000, 5000, 10000]; // espera creciente entre reconexiones (la última es el tope)
+
+// Error de publicar: tipo "red" (no hubo conexión o no respondió a tiempo) o "rechazo" (el canal contestó con un código de error).
 export function errorCanal(tipo, mensaje, codigo) {
   const e = new Error(mensaje);
   e.tipo = tipo;
@@ -23,29 +26,21 @@ function senalConLimite(ms, st, ct, propio) {
 
 // `leer` convierte el texto de cada mensaje en un mensaje válido (o null): el tema de la pantalla usa el de mensajes.js
 // y el del teléfono usa otro, así cada tema tiene su propio formato sin tocar el de la pantalla.
-export function crearCanal(tema, { leer = leerMensaje, fetch: f, EventSource: ES, base = "https://ntfy.sh", setTimeout: stp, clearTimeout: ctp, ahora = () => Date.now(),
-  plazo = 8000, esperas = ESPERAS, silencio = 90000, revision = 10000, clave = leerClave } = {}) {
+export function crearCanal(tema, { leer = leerMensaje, fetch: f, WebSocket: WS, base = BASE, setTimeout: stp, clearTimeout: ctp, ahora = () => Date.now(),
+  plazo = 8000, esperas = ESPERAS, silencio = 40000, revision = 5000, latido = 15000 } = {}) {
   const url = `${base}/${tema}`;
-  // Con clave de cuenta, publicar y pedir lo reciente van a su nombre. Se lee en cada pedido: guardarla no exige reconectar.
-  // La escucha (EventSource) no puede llevar cabeceras y sigue anónima: es una sola conexión larga.
-  const conClave = (op = {}) => { const c = clave(); return c ? { ...op, headers: { ...op.headers, Authorization: `Bearer ${c}` } } : op; };
   const propio = !!(stp || ctp);
   const st = stp ?? ((...a) => globalThis.setTimeout(...a));
   const ct = ctp ?? (id => globalThis.clearTimeout(id));
+  let despertar = null; // reabre ya la escucha si está esperando para reintentar
   const pedir = (...a) => (f ?? globalThis.fetch)(...a);
 
   async function recientesConEstado(de) {
     const lim = senalConLimite(plazo, st, ct, propio);
     try {
-      const r = await pedir(`${url}/json?poll=1&since=12h`, conClave({ signal: lim.signal }));
+      const r = await pedir(`${url}/recientes`, { signal: lim.signal });
       if (!r.ok) return { mensajes: [], ok: false };
-      const ms = [];
-      for (const linea of (await r.text()).split("\n")) {
-        let d;
-        try { d = JSON.parse(linea); } catch { continue; }
-        const m = d?.event === "message" ? leer(d.message) : null;
-        if (m && m.de === de) ms.push(m);
-      }
+      const ms = (await r.json()).mensajes.map(leer).filter(m => m && m.de === de);
       return { mensajes: ms.sort((x, y) => x.t - y.t), ok: true };
     } catch { return { mensajes: [], ok: false }; }
     finally { lim.fin(); }
@@ -55,43 +50,42 @@ export function crearCanal(tema, { leer = leerMensaje, fetch: f, EventSource: ES
     async publicar(msg) {
       const lim = senalConLimite(plazo, st, ct, propio);
       let r;
-      try { r = await pedir(url, conClave({ method: "POST", body: JSON.stringify(msg), signal: lim.signal })); }
-      catch { throw errorCanal("red", "Sin red o ntfy no respondió"); }
+      try { r = await pedir(url, { method: "POST", body: JSON.stringify(msg), signal: lim.signal }); }
+      catch { throw errorCanal("red", "Sin red o el canal no respondió"); }
       finally { lim.fin(); }
-      if (!r.ok) throw errorCanal("rechazo", "ntfy " + r.status, r.status);
+      if (!r.ok) throw errorCanal("rechazo", "canal " + r.status, r.status);
+      despertar?.(); // si se pudo publicar, el servicio está: no hay por qué esperar para volver a escuchar
     },
     // alEstado(true/false): hay o no conexión. alReconectar(): se reabrió tras una caída (conviene pedir lo reciente otra vez).
-    // Si EventSource se cierra solo (readyState 2) o pasan `silencio` ms sin señal de vida, se reabre con espera creciente.
+    // Si la conexión se cierra o pasan `silencio` ms sin señal de vida, se reabre con espera creciente.
+    // Cada `latido` ms se manda "ping"; el canal contesta "pong", y eso cuenta como señal de vida.
     escuchar(alRecibir, alEstado = () => {}, alReconectar = () => {}) {
-      let es = null, cerrado = false, intentos = 0, caida = false, vida = ahora(), reabrir = null, vigia = null;
+      let ws = null, cerrado = false, intentos = 0, caida = false, vida = ahora(), ping = ahora(), reabrir = null, vigia = null;
 
       function abrir() {
-        const mio = new (ES ?? globalThis.EventSource)(`${url}/sse`);
-        es = mio; vida = ahora();
-        const vigente = () => !cerrado && es === mio;
+        const mio = new (WS ?? globalThis.WebSocket)(`${url.replace(/^http/, "ws")}/ws`);
+        ws = mio; vida = ping = ahora();
+        const vigente = () => !cerrado && ws === mio;
         mio.onopen = () => {
           if (!vigente()) return;
           vida = ahora(); intentos = 0; alEstado(true);
           if (caida) { caida = false; alReconectar(); }
         };
-        mio.onerror = () => {
+        mio.onclose = () => { // también llega cuando no se pudo abrir (después de onerror)
           if (!vigente()) return;
           alEstado(false); caida = true;
-          if (mio.readyState === 2) reabrirConEspera(mio);
+          reabrirConEspera();
         };
-        mio.addEventListener?.("keepalive", () => { if (vigente()) vida = ahora(); });
         mio.onmessage = ev => {
           if (!vigente()) return;
-          vida = ahora(); // cualquier evento (mensaje, open, keepalive) es señal de vida
-          let d;
-          try { d = JSON.parse(ev.data); } catch { return; }
-          if (d?.event !== "message") return;
-          const m = leer(d.message);
+          vida = ahora(); // cualquier cosa que llegue es señal de vida
+          if (ev.data === "pong") return;
+          const m = leer(ev.data);
           if (m) alRecibir(m);
         };
       }
-      function reabrirConEspera(viejo) {
-        viejo.close();
+      function reabrirConEspera() {
+        ws = null;
         const espera = esperas[Math.min(intentos, esperas.length - 1)];
         intentos++;
         ct(reabrir);
@@ -99,20 +93,24 @@ export function crearCanal(tema, { leer = leerMensaje, fetch: f, EventSource: ES
       }
       function revisar() {
         if (cerrado) return;
-        if (ahora() - vida > silencio) {
+        if (ws && ahora() - vida > silencio) {
+          const viejo = ws;
           alEstado(false); caida = true;
-          ct(reabrir); reabrir = null;
-          es?.close();
           abrir();
+          viejo.close();
+        } else if (ws?.readyState === 1 && ahora() - ping >= latido) {
+          ping = ahora();
+          try { ws.send("ping"); } catch { /* se está cerrando: onclose la reabre */ }
         }
         vigia = st(revisar, revision);
       }
 
       abrir();
       vigia = st(revisar, revision);
-      return () => { cerrado = true; ct(reabrir); ct(vigia); es?.close(); };
+      const mia = despertar = () => { if (!cerrado && reabrir !== null) { ct(reabrir); reabrir = null; abrir(); } };
+      return () => { cerrado = true; if (despertar === mia) despertar = null; ct(reabrir); ct(vigia); ws?.close(); };
     },
-    // Mensajes válidos de un origen en las últimas 12 h, ordenados por t, y si se pudo pedir (ok:false = sin red o ntfy falló).
+    // Mensajes válidos de un origen en las últimas 12 h, ordenados por t, y si se pudo pedir (ok:false = sin red o el canal falló).
     recientesConEstado,
     // Igual, pero sin distinguir fallo de "no hay nada" (vacío si no hay red).
     async recientes(de) { return (await recientesConEstado(de)).mensajes; },

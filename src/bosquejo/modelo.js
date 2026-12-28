@@ -6,7 +6,7 @@ import { refDeCodigo } from "../pasaje.js";
 
 export const MAX_PUNTOS = 6;
 export const MAX_VERSOS = 20;
-// Cada lámina viaja a la pantalla con el bosquejo público entero en un mensaje de ntfy (máximo 4096 bytes).
+// Cada lámina viaja a la pantalla con el bosquejo público entero en un mensaje del canal (máximo 4096 bytes).
 // Este tope deja sitio al resto del mensaje; un bosquejo normal con 20 citas por punto pesa unos 2400 bytes.
 export const MAX_BYTES_PUBLICO = 3900;
 // Largo máximo de cada texto.

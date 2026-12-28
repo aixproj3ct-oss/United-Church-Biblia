@@ -8,7 +8,6 @@ import { LIBROS } from "./src/libros.js";
 import { nuevaLectura, seguirProyeccion } from "./src/lectura.js";
 import { normalizarCodigo, generarCodigo } from "./src/proyeccion/mensajes.js";
 import { crearCanal, recientesHastaLograr } from "./src/proyeccion/canal.js";
-import { leerClave, guardarClave, normalizarClave, claveOculta } from "./src/proyeccion/clave.js";
 import { claveDe, temaTelefono } from "./src/bosquejo/cifrado.js";
 import { leerEnvio, enviarBosquejo, crearReceptor, mensajeRecibido } from "./src/bosquejo/envio.js";
 import { armarIndiceDesde, buscar, fichas, palabrasResaltar } from "./src/busqueda.js";
@@ -20,7 +19,7 @@ import { crearPresentacion, vistaPresentar, htmlContenido, htmlReloj } from "./s
 import { LETRAS } from "./src/datos.js";
 import { proy, iniciarLector, conectarPantalla, hayPantalla, sinRespuesta, soltarPantalla, vistaLector, pintarLector,
   sincronizarProyeccion, proyectarActual, reintentar, cambiarParte, quitarDePantalla, alVolver,
-  luzDelLector, luzAlVolver, pintarHerramientas, canalPantalla, alEstadoBosquejo, alProyectarPasaje, textoFallo } from "./src/lector.js";
+  probarConexion, alReconectarPantalla, luzDelLector, luzAlVolver, pintarHerramientas, canalPantalla, alEstadoBosquejo, alProyectarPasaje, textoFallo } from "./src/lector.js";
 
 // Si algo falla sin que nadie lo atrape, el pastor ve un aviso corto (sin detalles) y el detalle queda en la consola.
 let ultimoFallo = 0;
@@ -43,6 +42,7 @@ const presentacion = crearPresentacion({ canal: canalPantalla, alCambiar: () => 
   alFallar: e => aviso(textoFallo(e), 6000), alEsperar: () => aviso("La pantalla de la iglesia quedó en espera", 6000) });
 alEstadoBosquejo(m => presentacion.recibirEstado(m));
 alProyectarPasaje(() => presentacion.soltar());
+alReconectarPantalla(() => presentacion.consultar());
 let versionesP = [], relojP = null;
 const $ = (s, r = document) => r.querySelector(s);
 const enc = o => encodeURIComponent(JSON.stringify(o));
@@ -367,7 +367,7 @@ async function presentarBosquejo(id) {
       soltarPantalla(); // el pasaje que hubiera proyectado ya no está en pantalla
       presentacion.empezar(b, sigla || "Biblia"); // sin Biblia en la tablet, la PC usa la suya
     }
-    else presentacion.consultar(); // al volver: que la pantalla diga qué muestra
+    else presentacion.retomar(); // al volver: si la lámina no llegó se manda otra vez; si llegó, que la pantalla diga qué muestra
     editandoB = false;
     ir("presentar");
   } finally { iniciandoP = false; }
@@ -422,7 +422,7 @@ async function guardarBosquejoForm(form, { cerrar = true } = {}) {
 }
 
 // ---------- Teléfono: enviar (teléfono) y recibir (tablet) ----------
-// El bosquejo viaja cifrado con el código de la tablet (src/bosquejo/cifrado.js); por ntfy nunca pasa en claro.
+// El bosquejo viaja cifrado con el código de la tablet (src/bosquejo/cifrado.js); por el canal nunca pasa en claro.
 let enviandoBq = false;
 // Un aparato con código de tablet (config().telefono) es la tablet que recibe: ahí no se envía.
 const htmlEnviar = () => almacen.config().telefono ? "" : `<button type="button" class="btn" id="b-enviar" ${enviandoBq ? "disabled" : ""}>${enviandoBq ? "Enviando…" : "Enviar a la tablet"}</button>`
@@ -621,10 +621,28 @@ function aplicarTema() {
   $('meta[name="theme-color"]')?.setAttribute("content", oscuro ? "#000000" : "#07122b");
 }
 
+// Resultado de «Probar conexión». Se redibuja solo su renglón, para no borrar lo que se esté escribiendo en Configuración.
+let pruebaC = null, pruebaNo = 0;
+const htmlPrueba = () => !pruebaC ? "" : pruebaC.probando ? `<span class="pill">Probando…</span>`
+  : `<span class="pill ${pruebaC.ok ? "ok" : "mal"}">● ${pruebaC.ok ? "Responde" : "Con problema"}</span> ${esc(pruebaC.texto)}`;
+function pintarPrueba() {
+  const el = $("#c-prueba"), b = $("#c-probar");
+  if (el) { el.innerHTML = htmlPrueba(); el.hidden = !pruebaC; }
+  if (pruebaC) $("#c-estado")?.remove(); // manda lo que diga la prueba
+  if (b) b.disabled = !!pruebaC?.probando;
+}
+async function hacerPrueba() {
+  const mia = ++pruebaNo;
+  pruebaC = { probando: true }; pintarPrueba();
+  const r = await probarConexion();
+  if (mia !== pruebaNo) return; // se desconectó o se pidió otra prueba
+  pruebaC = r; pintarPrueba();
+}
+
 function vistaConfig() {
   const c = almacen.config();
   const seg = (attr, ops, val) => `<span class="seg">${ops.map(([v, t, st]) => `<button class="${v === val ? "on" : ""}" data-${attr}="${v}" ${st ? `style="${st}"` : ""}>${t}</button>`).join("")}</span>`;
-  const estado = !c.pantalla ? "" : sinRespuesta() ? `<span class="pill mal">● Sin respuesta</span>` : proy.respuesta ? `<span class="pill ok">● Responde</span>` : "";
+  const estado = !c.pantalla ? "" : pruebaC ? "" : proy.activo && sinRespuesta() ? `<span class="pill mal" id="c-estado">● Sin respuesta</span>` : proy.respuesta ? `<span class="pill ok" id="c-estado">● Responde</span>` : "";
   // Dos columnas que se llenan por separado: Apariencia (la más alta) a la izquierda y las otras tres a la derecha,
   // así ninguna tarjeta deja un hueco debajo de otra.
   return `<h1>Configuración</h1><div class="cfg"><div class="cfg-col">
@@ -637,17 +655,14 @@ function vistaConfig() {
       <div class="lin">Orientación de la pantalla ${seg("orientacion", [["horizontal", "Horizontal"], ["vertical", "Vertical"]], c.orientacion)}</div>
       <div class="lin"><p class="texto-biblia" id="c-previa" style="margin:0;font-size:calc(var(--base) * 1.1)"><span class="ref">Juan 3:16</span></p></div></section></div>
     <div class="cfg-col"><section class="card"><h2>Pantalla de proyección</h2>
-      ${c.pantalla ? `<div class="lin">Conectada a <b>${esc(c.pantalla)}</b> ${estado}</div>
+      ${c.pantalla ? `<div class="lin">Código de la pantalla <b>${esc(c.pantalla)}</b> ${estado}</div>
+        <div class="lin prueba" id="c-prueba" role="status" ${pruebaC ? "" : "hidden"}>${htmlPrueba()}</div>
         <div class="lin meta">Lo que proyectas aparece en la pantalla de la iglesia.</div>
-        <div class="acciones"><button type="button" class="btn peq peli" id="c-desconectar">Desconectar la pantalla</button></div>`
+        <div class="acciones"><button type="button" class="btn peq pri" id="c-probar" ${pruebaC?.probando ? "disabled" : ""}>Probar conexión</button>
+          <button type="button" class="btn peq peli" id="c-desconectar">Desconectar la pantalla</button></div>`
       : `<form id="f-pantalla" class="lin" style="display:grid;gap:10px;border:0"><label class="meta" for="c-pantalla">Código que muestra la pantalla de la iglesia (tecla F2)</label>
         <input id="c-pantalla" class="campo" placeholder="UC-XXXX-XXXX" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="20">
-        <div><button class="btn pri peq">Conectar</button></div></form>`}
-      ${leerClave() ? `<div class="lin">Clave de ntfy <b>${esc(claveOculta(leerClave()))}</b></div>
-        <div class="acciones"><button type="button" class="btn peq peli" id="c-borrar-clave">Quitar la clave</button></div>`
-      : `<form id="f-clave" class="lin" style="display:grid;gap:10px;border:0"><label class="meta" for="c-clave">Clave de la cuenta de ntfy (opcional). Con ella no se acaba el límite gratis de mensajes del día.</label>
-        <input id="c-clave" class="campo" type="password" placeholder="tk_…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="70">
-        <div><button class="btn peq">Guardar clave</button></div></form>`}</section>
+        <div><button class="btn pri peq">Conectar</button></div></form>`}</section>
     <section class="card"><h2>Teléfono</h2>
       ${c.telefono ? `<div class="lin meta">Código de esta tablet</div><div class="codigo-tel" id="c-codigo-tel">${esc(c.telefono)}</div>
         <div class="lin meta">En el teléfono, abre esta app, escribe el bosquejo y toca «Enviar a la tablet». La primera vez te pedirá este código.</div>
@@ -708,7 +723,7 @@ async function fijarOrientacion({ callado = false } = {}) {
 }
 
 function desconectar() {
-  almacen.guardarConfig({ pantalla: null }); soltarPantalla(); presentacion.soltar(); proy.respuesta = null;
+  almacen.guardarConfig({ pantalla: null }); soltarPantalla(); presentacion.soltar(); proy.respuesta = null; pruebaC = null; pruebaNo++;
   conectarPantalla(); pintar();
   return almacen.persistido();
 }
@@ -795,10 +810,7 @@ document.addEventListener("click", async ev => {
     const ok = almacen.guardarConfig({ telefono: null }); conectarTelefono(); pintar();
     return avisoGuardado(ok && "Código borrado: este aparato ya puede enviar a la tablet");
   }
-  if (t.id === "c-borrar-clave") {
-    if (!await confirmar("¿Quitar la clave de ntfy de este aparato? Los mensajes volverán a contar para el límite gratis.", "Sí, quitar", "Cancelar")) return;
-    const ok = guardarClave(""); pintar(); return aviso(ok ? "Clave quitada" : "No se pudo quitar la clave", ok ? 3500 : 7000);
-  }
+  if (t.id === "c-probar") return hacerPrueba();
   if (t.id === "c-desconectar") {
     const queda = proy.activo ? " Lo que está proyectado se queda en la pantalla." : "";
     if (!await confirmar(`¿Desconectar la pantalla de la iglesia?${queda} Tendrás que escribir el código otra vez.`, "Sí, desconectar", "Cancelar")) return;
@@ -963,14 +975,8 @@ document.addEventListener("submit", ev => {
   if (f.id === "f-pantalla") {
     const codigo = normalizarCodigo($("#c-pantalla").value);
     if (!codigo) return aviso("Ese código no es válido. Cópialo de la pantalla (tecla F2), por ejemplo UC-7K4P-9QX2.", 6000);
-    const ok = almacen.guardarConfig({ pantalla: codigo }); conectarPantalla(); pintar();
-    return aviso(ok ? "Pantalla conectada" : "Pantalla conectada, pero no se pudo guardar en la tablet: falta espacio", ok ? 3500 : 7000);
-  }
-  if (f.id === "f-clave") {
-    const clave = normalizarClave($("#c-clave").value);
-    if (!clave) return aviso("Esa clave no es válida. En ntfy.sh, Cuenta → Claves de acceso; empieza con tk_.", 6000);
-    const ok = guardarClave(clave); pintar();
-    return aviso(ok ? "Clave guardada" : "No se pudo guardar la clave en la tablet", ok ? 3500 : 7000);
+    const ok = almacen.guardarConfig({ pantalla: codigo }); conectarPantalla(); pintar(); hacerPrueba(); // el código solo es válido si la pantalla contesta
+    return aviso(ok ? "Código guardado: probando la conexión…" : "No se pudo guardar el código en la tablet: falta espacio", ok ? 3500 : 7000);
   }
   if (f.id === "f-tablet") {
     if (ev.submitter?.value !== "cancelar" && !normalizarCodigo($("#tablet-campo").value)) return ($("#tablet-error").hidden = false);

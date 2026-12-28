@@ -107,7 +107,7 @@ test("un bosquejo de 10 KB se parte en trozos de ≤3000 y el receptor lo junta 
   assert.deepEqual(llegados[0], [b, ms[0].envio]);
 });
 
-test("cada mensaje publicado cabe en los 4096 bytes de ntfy", async () => {
+test("cada mensaje publicado cabe en los 4096 bytes del canal", async () => {
   const canal = canalFalso();
   await enviarBosquejo(canal, await claveDe(COD), ejemplo(4000), { ...relojRapido(), esperarConfirmacion: 1 });
   const llenos = canal.publicados.filter(m => m.datos.length === 3000);
@@ -187,31 +187,30 @@ test("enviarBosquejo lanza error de red si no pudo publicar, y cierra la suscrip
 });
 
 // --- Canal: la opción `leer` ---
-class ESFalso {
+class WSFalso {
   static ultimo = null;
-  constructor(url) { this.url = url; ESFalso.ultimo = this; }
+  constructor(url) { this.url = url; WSFalso.ultimo = this; }
   close() {}
 }
-const sobre = msg => ({ data: JSON.stringify({ event: "message", message: JSON.stringify(msg) }) });
+const sobre = msg => ({ data: JSON.stringify(msg) });
 const msgTel = { v: 1, de: "telefono", tipo: "bosquejo", envio: "e1", n: 0, total: 1, datos: "AAAA", t: 5 };
 
 test("el canal de la pantalla sigue ignorando mensajes del teléfono", () => {
   const recibidos = [];
-  const cerrar = crearCanal("uc-proy-abc", { EventSource: ESFalso }).escuchar(m => recibidos.push(m));
-  ESFalso.ultimo.onmessage(sobre(msgTel));
+  const cerrar = crearCanal("uc-proy-abc", { WebSocket: WSFalso }).escuchar(m => recibidos.push(m));
+  WSFalso.ultimo.onmessage(sobre(msgTel));
   assert.deepEqual(recibidos, []);
   cerrar();
 });
 
 test("el canal con leer propio entrega los mensajes del teléfono, en escuchar y en recientes", async () => {
   const recibidos = [];
-  const cerrar = crearCanal("uc-bosq-x", { EventSource: ESFalso, leer: leerEnvio }).escuchar(m => recibidos.push(m));
-  ESFalso.ultimo.onmessage(sobre(msgTel));
-  ESFalso.ultimo.onmessage(sobre({ v: 1, de: "pantalla", tipo: "estado", codigo: "JHN.3.16", partes: 1, parte: 0, t: 6 }));
+  const cerrar = crearCanal("uc-bosq-x", { WebSocket: WSFalso, leer: leerEnvio }).escuchar(m => recibidos.push(m));
+  WSFalso.ultimo.onmessage(sobre(msgTel));
+  WSFalso.ultimo.onmessage(sobre({ v: 1, de: "pantalla", tipo: "estado", codigo: "JHN.3.16", partes: 1, parte: 0, t: 6 }));
   assert.deepEqual(recibidos, [msgTel]);
   cerrar();
-  const texto = JSON.stringify({ event: "message", message: JSON.stringify(msgTel) }) + "\n";
-  const f = async () => ({ ok: true, status: 200, text: async () => texto });
+  const f = async () => ({ ok: true, status: 200, json: async () => ({ mensajes: [JSON.stringify(msgTel)] }) });
   assert.deepEqual((await crearCanal("t", { fetch: f, leer: leerEnvio }).recientes("telefono")).map(m => m.envio), ["e1"]);
   assert.deepEqual(await crearCanal("t", { fetch: f }).recientes("telefono"), []);
 });

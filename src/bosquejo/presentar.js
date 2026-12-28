@@ -103,6 +103,8 @@ export function crearPresentacion({ canal, ahora = () => Date.now(), esperar = (
     },
     // Vuelve a mandar lo que se ve en la tablet (después de "Sin respuesta").
     async reintentar() { return b ? publicarLamina() : false; },
+    // «Seguir presentando»: si la lámina no llegó a la pantalla (o la PC quedó en espera) la manda otra vez; si no, solo pregunta.
+    async retomar() { return ["sin", "error"].includes(pres.estado().envio) ? pres.reintentar() : pres.consultar(); },
 
     // Deja la pantalla de la iglesia en espera y termina la presentación. Si no se pudo publicar, sigue y lanza el error.
     async quitar() {
