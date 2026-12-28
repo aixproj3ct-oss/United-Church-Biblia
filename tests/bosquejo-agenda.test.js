@@ -89,6 +89,7 @@ test("señala los versículos que no están en la Biblia cargada", async () => {
 test("las instrucciones y la pantalla traen lo acordado", () => {
   assert.match(INSTRUCCIONES, /un solo versículo por línea/);
   assert.match(INSTRUCCIONES, /Juan 3:16\nJuan 3:18\nJuan 3:19\nJuan 3:20\nJuan 3:21/);
+  for (const t of ["VERIFICA ANTES DE ENTREGAR", "Compara número por número", "Nunca adivines", "«Aquí solo paso el bosquejo de tu agenda»"]) assert.ok(INSTRUCCIONES.includes(t), t);
   const h = vistaAgenda("a <b>");
   for (const id of ["a-copiar", "a-pegar", "a-archivo", "a-llenar", "a-texto"]) assert.ok(h.includes(`id="${id}"`), id);
   assert.ok(h.includes("a &lt;b&gt;"));

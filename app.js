@@ -1156,7 +1156,10 @@ if ("serviceWorker" in navigator) {
   // Solo avisa si ya había una versión controlando la página (la primera instalación no es una actualización).
   const habia = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (habia) $("#actualizar").hidden = false; });
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  // En la tablet la app casi nunca arranca de cero: también se busca versión nueva al volver a ella.
+  navigator.serviceWorker.register("sw.js").then(reg => document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") reg.update().catch(() => {});
+  })).catch(() => {});
 }
 conectarPantalla();
 conectarTelefono();
