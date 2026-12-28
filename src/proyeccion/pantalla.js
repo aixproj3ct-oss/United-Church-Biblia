@@ -7,18 +7,20 @@ import { repartir, refDeParte } from "./partes.js";
 import { generarCodigo, temaDe, crearOrden, msgEstado, paraArrancar, crearRecargaDiferida } from "./mensajes.js";
 import { crearCanal, recientesHastaLograr } from "./canal.js";
 import { esc, aviso } from "../ui.js";
+import { crearFondos, prepararFoto, fondoValido, siguienteFondo, N_FONDOS, LISO } from "./fondos.js";
 import { laminasDe } from "../bosquejo/modelo.js";
 import { htmlTitulo, htmlRecuerda, htmlPunto, htmlEncabezado, TAMANOS_BOSQUEJO } from "./lamina-bosquejo.js";
 
-const CLAVE = "uc-pantalla-v1", N_FONDOS = 11;
+const CLAVE = "uc-pantalla-v1";
 const $ = s => document.querySelector(s);
-const urlFondo = n => `assets/proyeccion/fondos/${String(n).padStart(2, "0")}.jpg`;
-const biblias = crearBiblias();
+const biblias = crearBiblias(), fondos = crearFondos();
+const propios = new Map(); // fotos agregadas en esta PC: id → dirección para mostrarla
+const urlFondo = f => propios.get(f) ?? `assets/proyeccion/fondos/${String(f).padStart(2, "0")}.jpg`;
 
 function leerConf() {
   try {
     const c = JSON.parse(localStorage.getItem(CLAVE));
-    if (c && typeof c.codigo === "string") return { codigo: c.codigo, fondo: c.fondo >= 1 && c.fondo <= N_FONDOS ? c.fondo : 1, rotar: c.rotar === true };
+    if (c && typeof c.codigo === "string") return { codigo: c.codigo, fondo: c.fondo, rotar: c.rotar === true }; // el fondo se valida al conocer los propios
   } catch { /* sin almacenamiento */ }
   return guardarConf({ codigo: generarCodigo(), fondo: 1, rotar: false });
 }
@@ -32,7 +34,25 @@ let actual = null;
 let conectado = null, fallaRecientes = false, fallaEnvio = null, gen = 0, cargando = false, ultimoAvisoReloj = 0;
 const recarga = crearRecargaDiferida(() => location.reload());
 function escalar() { document.documentElement.style.setProperty("--s", Math.min(innerWidth / 1920, innerHeight / 1080)); }
-function pintarFondo() { $("#foto").src = urlFondo(conf.fondo); }
+// Sin foto (liso, o si la foto no carga) queda el azul y negro del escenario.
+function pintarFondo() { const f = $("#foto"); f.hidden = conf.fondo === LISO; if (conf.fondo !== LISO) f.src = urlFondo(conf.fondo); }
+$("#foto").addEventListener("error", () => { $("#foto").hidden = true; });
+const ponerFondo = f => { conf = guardarConf({ ...conf, fondo: f }); pintarFondo(); };
+async function cargarFondos() {
+  try { for (const id of await fondos.ids()) propios.set(id, URL.createObjectURL(await fondos.leer(id))); }
+  catch (e) { console.error("Leer los fondos propios:", e); }
+  conf = { ...conf, fondo: fondoValido(conf.fondo, [...propios.keys()]) };
+  pintarFondo();
+}
+async function agregarFondos(archivos) {
+  let n = 0, mal = 0;
+  for (const a of archivos) {
+    try { const b = await prepararFoto(a), id = await fondos.agregar(b); propios.set(id, URL.createObjectURL(b)); ponerFondo(id); n++; }
+    catch (e) { console.error("Agregar fondo:", a.name, e); mal++; }
+  }
+  const van = n ? `${n === 1 ? "Fondo agregado" : `${n} fondos agregados`}.` : "";
+  aviso(mal ? `${van} ${mal === 1 ? "Una foto no se pudo agregar" : `${mal} fotos no se pudieron agregar`}: usa JPG, PNG o WebP y revisa que haya espacio en el disco.`.trim() : van, mal ? 8000 : 3500);
+}
 // Punto discreto en la lámina de espera: sin conexión con el servicio de mensajes (no hay texto grande en pantalla).
 function pintarPunto() { $("#sin-conexion").hidden = !(conectado === false || fallaRecientes || fallaEnvio); }
 
@@ -148,7 +168,7 @@ async function prepararPasaje(m) {
 async function mostrarPasaje(m) {
   const p = await prepararPasaje(m);
   // Recién ahora se toca lo que ve la congregación.
-  if (conf.rotar && p.actual.sigla && actual?.codigo !== m.codigo) { conf = guardarConf({ ...conf, fondo: conf.fondo % N_FONDOS + 1 }); pintarFondo(); }
+  if (conf.rotar && p.actual.sigla && actual?.codigo !== m.codigo) ponerFondo(siguienteFondo(conf.fondo, [...propios.keys()]));
   actual = p.actual;
   if (p.aviso) mostrarMensaje(...p.aviso);
   else dibujar();
@@ -178,7 +198,7 @@ async function prepararLamina(m) {
 async function mostrarLamina(m) {
   const p = await prepararLamina(m);
   // Recién ahora se toca lo que ve la congregación. El fondo cambia solo cuando empieza otro bosquejo, no de lámina en lámina.
-  if (conf.rotar && actual?.bosq?.pub.id !== m.bosquejo.id) { conf = guardarConf({ ...conf, fondo: conf.fondo % N_FONDOS + 1 }); pintarFondo(); }
+  if (conf.rotar && actual?.bosq?.pub.id !== m.bosquejo.id) ponerFondo(siguienteFondo(conf.fondo, [...propios.keys()]));
   actual = p.actual;
   dibujar();
   publicarEstado();
@@ -270,7 +290,11 @@ async function pintarPanel() {
       <button data-quitar="${esc(m.sigla)}">Quitar</button></li>`).join("")}</ul>` : "<small>No hay ninguna Biblia cargada.</small>"}
     <label class="boton principal">Cargar archivo<input type="file" id="p-biblia" accept=".xml,.XML,text/xml,application/xml" hidden></label>
     <h2>Fondo</h2>
-    <div class="fondos">${Array.from({ length: N_FONDOS }, (_, i) => `<button data-fondo="${i + 1}" class="${conf.fondo === i + 1 ? "sel" : ""}"><img src="${urlFondo(i + 1)}" alt="Fondo ${i + 1}"></button>`).join("")}</div>
+    <div class="fondos">${Array.from({ length: N_FONDOS }, (_, i) => `<button data-fondo="${i + 1}" class="${conf.fondo === i + 1 ? "sel" : ""}"><img src="${urlFondo(i + 1)}" alt="Fondo ${i + 1}"></button>`).join("")}
+      ${[...propios].map(([id, url], i) => `<div class="propio"><button data-fondo="${esc(id)}" class="${conf.fondo === id ? "sel" : ""}"><img src="${esc(url)}" alt="Fondo propio ${i + 1}"></button><button class="quitar-f" data-quitar-fondo="${esc(id)}" aria-label="Quitar el fondo propio ${i + 1}" title="Quitar">×</button></div>`).join("")}
+      <button data-fondo="0" class="liso${conf.fondo === LISO ? " sel" : ""}" aria-label="Azul y negro, sin foto" title="Azul y negro, sin foto"></button></div>
+    <label class="boton principal">Agregar fondos<input type="file" id="p-fondo" accept="image/*" multiple hidden></label><br>
+    <small>Elige una o varias fotos horizontales de esta PC. Se guardan solo aquí.</small><br>
     <label><input type="checkbox" id="p-rotar" ${conf.rotar ? "checked" : ""}> Cambiar con cada pasaje</label>
     <h2>Pantalla</h2>
     <button data-accion="espera">Ver pantalla de espera</button> <button data-accion="cerrar">Cerrar panel (F2)</button>
@@ -287,7 +311,15 @@ document.addEventListener("click", async ev => {
     if (!confirm("Con un código nuevo habrá que volver a escribirlo en la tablet. ¿Continuar?")) return;
     conf = guardarConf({ ...conf, codigo: generarCodigo() }); await conectar(); return pintarPanel();
   }
-  if (t.dataset.fondo) { conf = guardarConf({ ...conf, fondo: +t.dataset.fondo }); pintarFondo(); return pintarPanel(); }
+  if (t.dataset.fondo) { ponerFondo(propios.has(t.dataset.fondo) ? t.dataset.fondo : +t.dataset.fondo); return pintarPanel(); }
+  if (t.dataset.quitarFondo) {
+    const id = t.dataset.quitarFondo;
+    if (!confirm("¿Quitar este fondo de esta PC?")) return;
+    try { await fondos.quitar(id); } catch (e) { console.error("Quitar fondo:", e); return aviso("No se pudo quitar el fondo."); }
+    const url = propios.get(id); propios.delete(id);
+    if (conf.fondo === id) ponerFondo(1);
+    URL.revokeObjectURL(url); return pintarPanel();
+  }
   if (t.dataset.principal) { await biblias.hacerPrincipal(t.dataset.principal); return pintarPanel(); }
   if (t.dataset.quitar) {
     if (!confirm(`¿Quitar la versión ${t.dataset.quitar} de esta PC?`)) return;
@@ -297,6 +329,7 @@ document.addEventListener("click", async ev => {
 
 document.addEventListener("change", async ev => {
   if (ev.target.id === "p-rotar") { conf = guardarConf({ ...conf, rotar: ev.target.checked }); return; }
+  if (ev.target.id === "p-fondo") { const fs = [...ev.target.files]; ev.target.value = ""; if (fs.length) await agregarFondos(fs); return pintarPanel(); }
   if (ev.target.id !== "p-biblia" || !ev.target.files[0]) return;
   const archivo = ev.target.files[0];
   ev.target.value = "";
@@ -321,7 +354,7 @@ document.addEventListener("keydown", ev => {
 
 addEventListener("resize", escalar);
 escalar();
-pintarFondo();
+cargarFondos();
 mostrarEspera();
 navigator.storage?.persist?.().catch?.(() => {});
 if ("serviceWorker" in navigator) {

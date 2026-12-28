@@ -2,19 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { repartir, oraciones, refDeParte } from "../src/proyeccion/partes.js";
 
-// Medida falsa: a letra más grande cabe menos. 64 px → 288 caracteres, 58 → 336, 52 → 384, 48 → 416.
+// Medida falsa: a letra más grande cabe menos. 92 px → 64 caracteres, 68 → 256, 60 → 320, 54 → 368, 48 → 416.
 const cabe = (bs, tam) => bs.reduce((n, b) => n + b.texto.length, 0) <= (100 - tam) * 8;
 const bloque = (n, largo) => ({ desde: n, hasta: n, etiqueta: `${n}`, texto: "a".repeat(largo), sigla: null });
 
 test("cabe entero al tamaño más grande", () => {
-  const bs = [bloque(1, 90), bloque(2, 90), bloque(3, 90)];
-  assert.deepEqual(repartir(bs, cabe), { tam: 64, partes: [bs] });
+  const bs = [bloque(1, 20), bloque(2, 20), bloque(3, 20)];
+  assert.deepEqual(repartir(bs, cabe), { tam: 92, partes: [bs] });
 });
 
 test("baja de tamaño antes de partir", () => {
-  assert.equal(repartir([bloque(1, 100), bloque(2, 100), bloque(3, 100)], cabe).tam, 58);
+  assert.equal(repartir([bloque(1, 100), bloque(2, 100), bloque(3, 100)], cabe).tam, 60);
   const r = repartir([bloque(1, 100), bloque(2, 100), bloque(3, 100), bloque(4, 50)], cabe);
-  assert.equal(r.tam, 52);
+  assert.equal(r.tam, 54);
   assert.equal(r.partes.length, 1);
 });
 
@@ -48,5 +48,5 @@ test("refDeParte", () => {
 });
 
 test("vacío", () => {
-  assert.deepEqual(repartir([], cabe), { tam: 64, partes: [[]] });
+  assert.deepEqual(repartir([], cabe), { tam: 92, partes: [[]] });
 });

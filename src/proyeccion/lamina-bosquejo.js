@@ -5,20 +5,23 @@ import { refDeCodigo, etiquetaRef } from "../pasaje.js";
 import { fechaLamina } from "../bosquejo/modelo.js";
 
 // Tamaños de letra del versículo en un punto: del más grande al más chico; si ni al último cabe, se parte por oraciones.
-export const TAMANOS_BOSQUEJO = [58, 52, 47, 41];
+export const TAMANOS_BOSQUEJO = [80, 72, 64, 57, 50, 44];
 
 // Lámina 1: fecha del domingo, título y cita principal (si la hay); "United Church" en el pie.
 export function htmlTitulo(pub) {
   const ref = pub.cita ? refDeCodigo(pub.cita) : null;
   return `<div class="b-centro"><div class="b-fecha">${esc(fechaLamina(pub.fecha))}</div>`
-    + `<div class="b-titulo">${esc(pub.titulo)}</div>`
+    + `<div class="b-titulo${String(pub.titulo ?? "").length > 70 ? " largo" : ""}">${esc(pub.titulo)}</div>`
     + (ref ? `<div class="b-cita">${esc(etiquetaRef(ref))}</div>` : "")
     + `</div><div class="pie">United Church</div>`;
 }
 
-// Encabezado de un punto (p empieza en 0): "Punto 2 de 3", el círculo con el número y la frase.
+// Un tramo por punto: los ya dichos, el actual y los que faltan.
+const avance = (n, p) => n > 1 ? `<span class="b-av" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<span${k < p ? ' class="ya"' : k === p ? ' class="on"' : ""}></span>`).join("")}</span>` : "";
+
+// Encabezado de un punto (p empieza en 0): "Punto 2 de 3" con su barra, el círculo con el número y la frase.
 export const htmlEncabezado = (pub, p) =>
-  `<div class="b-eti">Punto ${p + 1} de ${pub.puntos.length}</div>`
+  `<div class="b-eti">Punto ${p + 1} de ${pub.puntos.length}${avance(pub.puntos.length, p)}</div>`
   + `<div class="b-punto"><span class="b-num">${p + 1}</span><span>${esc(pub.puntos[p].frase)}</span></div>`;
 
 // Lámina de un punto: encabezado fijo arriba, el versículo centrado en el espacio que queda y el pie abajo.

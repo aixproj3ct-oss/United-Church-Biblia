@@ -35,6 +35,13 @@ test("htmlRecuerda dice ¡Recuerda!", () => {
   assert.match(h, /La gracia que salva/); // el título va en el pie
 });
 
+test("la barra de puntos marca lo dicho, el actual y lo que falta; con un solo punto no sale", () => {
+  const clases = h => [...h.matchAll(/<span( class="(ya|on)")?><\/span>/g)].map(m => m[2] ?? "");
+  assert.deepEqual(clases(htmlEncabezado(pub(), 1)), ["ya", "on", ""]);
+  const uno = pub(); uno.puntos = uno.puntos.slice(0, 1);
+  assert.ok(!/b-av/.test(htmlEncabezado(uno, 0)));
+});
+
 test("el texto del pastor con <script> & comillas sale escapado", () => {
   const raro = pub({ titulo: `<script>alert(1)</script> & "x"`, recuerda: `<b>fuerte</b> & 'ya'` });
   raro.puntos[0].frase = `<img src=x onerror=alert(1)> & "q"`;
@@ -85,6 +92,6 @@ test("funciona con el objeto público de verdad: laminasDe lo entiende y no hay 
   assert.ok(!/NOTA-/.test(todo));
 });
 
-test("los tamaños del versículo en el bosquejo van de 58 a 41", () => {
-  assert.deepEqual(TAMANOS_BOSQUEJO, [58, 52, 47, 41]);
+test("los tamaños del versículo en el bosquejo van de 80 a 44", () => {
+  assert.deepEqual(TAMANOS_BOSQUEJO, [80, 72, 64, 57, 50, 44]);
 });

@@ -1,68 +1,76 @@
-/* Pantalla de proyección: lámina fija de 1920×1080 (estilo «C», rediseño 2026-10-23), escalada a la ventana.
-   Las medidas de .caja (arriba 96, abajo 84, ancho 1170) y los márgenes de .ref y .pie las usa pantalla.js para repartir. */
-:root{--oro:#e8b44a;--ambar:#ffb24d;--blanco:#fbf7ef;--s:1}
+/* Pantalla de proyección: lámina fija de 1920×1080, escalada a la ventana. Mismo estilo que la app (2026-12-27): azul que se apaga
+   en negro, índigo en vidrio y rótulos en minúscula. Las medidas de .caja (arriba 96, abajo 84, ancho 1440) y los márgenes de .ref y .pie
+   las usa pantalla.js para repartir. */
+:root{--indigo:#6463c5;--vidrio:rgba(54,52,141,.5);--lila:#b5b4f3;--sub:#b3b7c9;--ambar:#ffb24d;--blanco:#f6f7fc;--s:1;
+  --luz:radial-gradient(58% 74% at 78% -14%,rgba(52,88,255,.62),rgba(30,50,200,.36) 40%,rgba(14,22,110,.16) 68%,transparent 94%),radial-gradient(52% 80% at 0% -6%,rgba(18,28,130,.6),rgba(8,12,64,.3) 56%,transparent 90%)}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Montserrat,sans-serif;cursor:none}
 body.con-panel{cursor:default} /* con el panel F2 abierto el cursor se ve */
-.escenario{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;transform:translate(-50%,-50%) scale(var(--s));color:var(--blanco)}
+.escenario{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;transform:translate(-50%,-50%) scale(var(--s));color:var(--blanco);background:var(--luz),#000}
 .foto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.velo{position:absolute;inset:0;background:linear-gradient(90deg,rgba(14,30,48,.88),rgba(14,30,48,.8) 66%,rgba(14,30,48,.15) 92%)}
-.escenario.en-espera .velo{background:radial-gradient(ellipse at center,rgba(14,30,48,.55),rgba(14,30,48,.85) 75%)}
+.foto[hidden]{display:none}
+/* Con foto, un velo índigo: oscuro donde va el texto y abierto a la derecha, para que se vea el paisaje */
+.velo{display:none;position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,8,34,.82),rgba(6,8,34,.7) 55%,rgba(6,8,34,.5) 78%,rgba(6,8,34,.12))}
+.escenario.en-espera .velo{background:radial-gradient(ellipse at center,rgba(6,8,34,.5),rgba(6,8,34,.72) 80%)}
+.foto:not([hidden])~.caja,.foto:not([hidden])~.espera{text-shadow:0 2px 16px rgba(3,4,20,.7)}
+.foto:not([hidden])+.velo{display:block}
 /* La referencia queda fija arriba y el pie abajo; el texto empieza siempre en el mismo lugar */
-.caja{position:absolute;top:96px;bottom:84px;left:144px;width:1170px;display:flex;flex-direction:column}
+.caja{position:absolute;top:96px;bottom:84px;left:144px;width:1440px;display:flex;flex-direction:column}
 .caja[hidden],.espera[hidden]{display:none}
-.ref{font-weight:600;letter-spacing:-.01em;font-size:74px;line-height:1.1;color:var(--ambar);margin-bottom:33px;
-  text-shadow:0 0 36px rgba(255,150,40,.65),0 0 10px rgba(255,170,70,.35),0 2px 4px rgba(0,0,0,.6)}
-.texto{margin:0;font-weight:500;line-height:1.45;text-align:justify;text-shadow:0 2px 18px rgba(0,0,0,.55);hyphens:manual;-webkit-hyphens:manual;overflow-wrap:normal}
-.texto .num{color:var(--oro);font-weight:600;font-size:.7em;vertical-align:.35em;margin:0 .25em 0 .15em}
-.texto .relleno .de{font-size:.45em;color:var(--oro);letter-spacing:.1em;margin-left:.2em}
+.ref{font-weight:600;letter-spacing:-.015em;font-size:80px;line-height:1.1;color:var(--ambar);margin-bottom:33px}
+.texto{margin:0;font-weight:500;line-height:1.45;hyphens:manual;-webkit-hyphens:manual;overflow-wrap:normal}
+.texto .num{color:var(--ambar);font-weight:600;font-size:.84em;line-height:0;vertical-align:.24em;margin:0 .25em 0 .15em}
+.texto .relleno .de{font-size:.45em;color:var(--lila);letter-spacing:.04em;margin-left:.2em}
 .texto.aviso-texto{font-size:48px;opacity:.9}
-.pie{margin-top:auto;padding-top:30px;font-size:30px;font-weight:600;letter-spacing:.2em;text-transform:uppercase}
-/* Láminas del bosquejo (#bosq usa la misma .caja: 96 arriba, 84 abajo, 1170 de ancho). Medidas de las maquetas v2 y v3b a 1920 px.
+.pie{margin-top:auto;padding-top:30px;font-size:32px;font-weight:500;color:var(--sub)}
+/* Láminas del bosquejo (#bosq usa la misma .caja: 96 arriba, 84 abajo, 1440 de ancho).
    pantalla.js mide .b-enc y .b-ref (más B_ZONA_ARRIBA y B_REF_ABAJO, que deben coincidir con el padding de .b-zona y el margen de .b-ref). */
-.b-eti{font-size:22px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;opacity:.9;margin-bottom:23px}
+.b-eti{display:flex;align-items:center;gap:26px;font-size:32px;line-height:1.25;font-weight:500;color:var(--sub);margin-bottom:24px}
+/* Barra de avance por puntos, la misma idea que ve el pastor en la tablet */
+.b-av{display:flex;gap:10px}.b-av span{width:72px;height:8px;border-radius:9px;background:rgba(255,255,255,.2)}.b-av .ya{background:rgba(100,99,197,.6)}.b-av .on{background:#8483e6}
 .b-enc{display:flow-root}
-.b-punto{display:flex;align-items:flex-start;gap:27px;font-size:60px;font-weight:700;line-height:1.2;text-shadow:0 2px 18px rgba(0,0,0,.55)}
-.b-num{flex:none;width:84px;height:84px;border-radius:50%;background:var(--oro);color:#1d1300;font-size:46px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:-6px;text-shadow:none}
+.b-punto{display:flex;align-items:flex-start;gap:28px;font-size:68px;font-weight:700;letter-spacing:-.015em;line-height:1.16}
+.b-num{flex:none;width:84px;height:84px;border-radius:50%;background:var(--vidrio);box-shadow:inset 0 0 0 2px var(--indigo);color:#fff;font-size:44px;font-weight:600;letter-spacing:0;display:flex;align-items:center;justify-content:center;margin-top:-3px}
 .b-zona{flex:1;min-height:0;display:flex;padding-top:24px}
 .b-vers{margin:auto;width:fit-content;max-width:100%}
-.b-ref{font-weight:600;letter-spacing:-.01em;font-size:58px;line-height:1.1;color:var(--ambar);margin-bottom:14px;
-  text-shadow:0 0 36px rgba(255,150,40,.65),0 0 10px rgba(255,170,70,.35),0 2px 4px rgba(0,0,0,.6)}
+.b-ref{font-weight:600;letter-spacing:-.015em;font-size:66px;line-height:1.1;color:var(--ambar);margin-bottom:14px}
 .b-texto.aviso-texto{font-size:44px}
 .b-centro{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center} /* centrado entre el borde de arriba y el pie */
-.b-fecha{font-size:30px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;margin-bottom:24px}
-.b-titulo{font-weight:700;letter-spacing:-.015em;font-size:88px;line-height:1.12;color:var(--ambar);
-  text-shadow:0 0 36px rgba(255,150,40,.65),0 0 10px rgba(255,170,70,.35),0 2px 4px rgba(0,0,0,.6)}
-.b-cita{margin-top:30px;font-size:44px;font-weight:500;opacity:.9;text-shadow:0 2px 18px rgba(0,0,0,.55)}
-.b-frase{font-size:64px;font-weight:600;line-height:1.3;text-shadow:0 2px 18px rgba(0,0,0,.55)}
-.b-centro .b-eti{color:var(--oro);opacity:1;margin-bottom:30px}
+.b-fecha{font-size:36px;font-weight:500;color:var(--sub);margin-bottom:24px}
+.b-titulo{font-weight:700;letter-spacing:-.022em;font-size:104px;line-height:1.1;color:var(--ambar);text-wrap:balance}
+.b-titulo.largo{font-size:84px}
+.b-cita{margin-top:30px;font-size:48px;font-weight:500}
+.b-frase{font-size:80px;font-weight:600;letter-spacing:-.015em;line-height:1.22;text-wrap:balance}
+.b-centro .b-eti{color:var(--lila)}
 /* «¡Recuerda!» grande, para que se lea desde el fondo de la iglesia (pedido del usuario 2026-10-23) */
-.b-centro .b-recuerda{font-size:46px;font-weight:700;letter-spacing:.14em;margin-bottom:34px}
+.b-centro .b-recuerda{font-size:56px;font-weight:600;margin-bottom:30px}
 /* Cambio suave entre pasajes y partes */
 .caja.entra,.espera.entra{animation:entra .4s ease-out}
 @keyframes entra{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.caja.entra,.espera.entra{animation:none}}
-.medida{position:absolute;left:-5000px;top:0;width:1170px;visibility:hidden}
+.medida{position:absolute;left:-5000px;top:0;width:1440px;visibility:hidden}
 .mide{left:-5000px;bottom:auto;visibility:hidden;pointer-events:none} /* mide la referencia y el pie sin tocar la lámina visible */
 .espera{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:33px}
-.espera img{width:264px;height:264px;object-fit:contain;filter:drop-shadow(0 12px 45px rgba(0,0,0,.6))}
-.espera .ref{font-size:51px;margin:0;text-shadow:0 0 33px rgba(255,150,40,.5),0 2px 4px rgba(0,0,0,.6)}
-.espera .sub{font-size:24px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;margin-top:-12px}
+.espera img{width:264px;height:264px;object-fit:contain;filter:drop-shadow(0 18px 60px rgba(0,0,0,.55))}
+.espera .ref{font-size:64px;font-weight:700;letter-spacing:-.022em;color:var(--blanco);margin:0}
+.espera .sub{font-size:32px;font-weight:500;color:var(--sub);margin-top:-16px}
 .sin-conexion{position:absolute;right:28px;bottom:28px;width:14px;height:14px;border-radius:50%;background:var(--ambar);opacity:.55}
 /* Panel del operador (F2). OBS captura toda la ventana: el panel se ve en la cámara mientras está abierto. */
-.panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,90vw);overflow:auto;background:#10141c;color:#e8edf5;padding:20px 22px;box-shadow:-10px 0 40px rgba(0,0,0,.6);font-size:15px;z-index:5}
-.panel h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#9aa6b8;margin:22px 0 8px}
-.panel .codigo{font:600 30px/1.2 Montserrat,sans-serif;letter-spacing:.06em;color:var(--ambar)}
-.panel button,.panel label.boton{font:inherit;border:1px solid #2c3442;background:#1a202b;color:#e8edf5;border-radius:10px;padding:8px 12px;cursor:pointer;margin:4px 6px 4px 0;display:inline-block}
-.panel button.principal{background:#2563eb;border-color:#2563eb}
-.panel ul{list-style:none;margin:0;padding:0}.panel li{padding:6px 0;border-bottom:1px solid #222a36}
-.panel small{color:#9aa6b8}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,90vw);box-sizing:border-box;overflow:auto;background:rgba(14,15,24,.96);color:#f6f7fc;padding:24px;box-shadow:inset 1px 0 0 rgba(255,255,255,.12),-10px 0 40px rgba(0,0,0,.6);font:500 15px/1.45 "Segoe UI",system-ui,sans-serif;z-index:5}
+.panel h2{font-size:18px;font-weight:700;letter-spacing:-.012em;margin:28px 0 10px}.panel h2:first-child{margin-top:0}
+.panel .codigo{font:600 30px/1.2 Montserrat,sans-serif;letter-spacing:.03em;color:var(--ambar)}
+.panel button,.panel label.boton{font:inherit;font-weight:600;border:1px solid transparent;background:rgba(255,255,255,.12);color:var(--lila);border-radius:12px;padding:10px 15px;cursor:pointer;margin:6px 6px 6px 0;display:inline-block}
+.panel button.principal,.panel label.principal{background:rgba(54,52,141,.45);border-color:var(--indigo);color:#fff}
+.panel ul{list-style:none;margin:0;padding:0}.panel li{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.panel small{color:var(--sub)}
 .fondos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.fondos button{padding:0;margin:0;border:2px solid transparent;border-radius:8px;overflow:hidden;aspect-ratio:16/9}
-.fondos button.sel{border-color:var(--ambar)}
+.fondos button{padding:0;margin:0;border:2px solid transparent;border-radius:10px;overflow:hidden;aspect-ratio:16/9}
+.fondos button.sel{border-color:#8483e6}.fondos .liso{background:var(--luz),#000}
+.propio{position:relative}.propio>button:first-child{display:block;width:100%}
+.fondos .quitar-f{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:50%;aspect-ratio:auto;background:rgba(6,8,20,.82);color:#fff;font-size:17px;line-height:26px}
 .fondos img{width:100%;height:100%;object-fit:cover;display:block}
 .punto{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ef4444;margin-right:6px}.punto.ok{background:#22c55e}
-.aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#e8edf5;color:#000;padding:12px 18px;border-radius:12px;z-index:6;font-size:15px}
+.aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#f6f7fc;color:#0b1024;padding:14px 20px;border-radius:18px;z-index:6;font-size:15px}
 
 /* Palabras larguísimas sin espacios se parten en vez de salirse de la lámina */
 .b-titulo,.b-frase,.b-punto,.b-cita{overflow-wrap:anywhere}
-.panel input[type=password]{font:inherit;border:1px solid #2c3442;background:#0b0f16;color:#e8edf5;border-radius:10px;padding:8px 12px;width:200px;margin:4px 6px 4px 0}
+.panel input[type=password]{font:inherit;border:1px solid rgba(255,255,255,.2);background:#0b0c14;color:#f6f7fc;border-radius:12px;padding:8px 12px;width:200px;margin:4px 6px 4px 0}

@@ -2,7 +2,7 @@
 // si ni al más chico cabe, lo divide por versículos y, si un versículo solo no cabe, por oraciones.
 import { etiquetaRef } from "../pasaje.js";
 
-export const TAMANOS = [64, 58, 52, 48];
+export const TAMANOS = [92, 84, 76, 68, 60, 54, 48];
 
 export const oraciones = texto =>
   (String(texto).match(/[^.!?;:]+[.!?;:]+[»”’")]*|[^.!?;:]+$/g) || []).map(s => s.trim()).filter(Boolean);

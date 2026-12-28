@@ -2,14 +2,14 @@
    (azul) y la letra del sistema. En claro, lo mismo sobre blanco. La lámina de la congregación conserva su propio diseño. */
 :root{--letra:-apple-system,"SF Pro Text",system-ui,"SamsungOneUI",Roboto,"Segoe UI",sans-serif;
   --fondo:#f2f3f9;--luz:radial-gradient(100% 46% at 70% -8%,rgba(54,60,200,.18),rgba(54,60,200,.06) 48%,transparent 78%);--card:#fff;--solida:#fff;--borde:rgba(40,60,130,.1);--ficha:var(--card);--relleno:rgba(120,120,128,.14);--relleno-2:rgba(120,120,128,.24);--linea:rgba(60,60,67,.18);--barra:rgba(249,249,251,.82);--elegido:#fff;
-  --tinta:#1d1d1f;--sub:#5c5e68;--flecha:#b4b4ba;--azul:#36348d;--accion:#36348d;--azul-f:rgba(54,52,141,.1);--avance:#6463c5;--boton:rgba(54,52,141,.15);--boton-t:#2c2a78;
+  --tinta:#1d1d1f;--sub:#5c5e68;--flecha:#b4b4ba;--azul:#36348d;--accion:#36348d;--azul-f:rgba(54,52,141,.1);--avance:#6463c5;--verso:#8a5600;--boton:rgba(54,52,141,.15);--boton-t:#2c2a78;
   --ok:#1d7a34;--ok-f:rgba(40,167,69,.14);--punto-ok:#34c759;--mal:#c9001a;--mal-f:rgba(255,59,48,.12);--marca:#ffe27a;
   --r1:12px;--r2:18px;--base:19px}
 html[data-letra="normal"]{--base:17px}html[data-letra="grande"]{--base:19px}html[data-letra="muy-grande"]{--base:23px}
 html[data-tema="oscuro"]{--fondo:#000;--luz:radial-gradient(74% 40% at 74% -7%,rgba(52,88,255,.72),rgba(30,50,200,.42) 38%,rgba(14,22,110,.2) 66%,transparent 92%),radial-gradient(64% 46% at 4% 0%,rgba(18,28,130,.62),rgba(8,12,64,.3) 56%,transparent 88%);
   --card:rgba(255,255,255,.085);--solida:#15161f;--borde:rgba(255,255,255,.12);--ficha:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.07));
   --relleno:rgba(255,255,255,.12);--relleno-2:rgba(255,255,255,.22);--linea:rgba(255,255,255,.12);--barra:rgba(14,15,24,.9);--elegido:rgba(255,255,255,.24);
-  --tinta:#f6f7fc;--sub:#b3b7c9;--flecha:#7d8298;--azul:#b5b4f3;--azul-f:rgba(100,99,197,.24);--boton:rgba(54,52,141,.34);--boton-t:#fff;
+  --tinta:#f6f7fc;--sub:#b3b7c9;--flecha:#7d8298;--azul:#b5b4f3;--verso:#ffb24d;--azul-f:rgba(100,99,197,.24);--boton:rgba(54,52,141,.34);--boton-t:#fff;
   --ok:#30d158;--ok-f:rgba(48,209,88,.18);--punto-ok:#30d158;--mal:#ff7d76;--mal-f:rgba(255,69,58,.18);--marca:#6b5500;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;overscroll-behavior-y:contain}
@@ -204,7 +204,7 @@ body.en-lector .principal{padding:0;overflow:hidden}
 .l-texto{margin:auto;width:fit-content;max-width:min(100%,1040px)}
 .texto-biblia{font-size:calc(var(--base) * 1.3);line-height:1.6;letter-spacing:-.006em;text-align:left;hyphens:manual;-webkit-hyphens:manual;overflow-wrap:normal;margin:0 0 18px}
 /* Números de versículo en color y más grandes que el texto, sobre la línea, para encontrarlos rápido */
-.texto-biblia .num{color:var(--azul);font-weight:600;font-size:1.1em;line-height:1;margin-right:.3em;font-variant-numeric:tabular-nums}
+.texto-biblia .num{color:var(--verso);font-weight:600;font-size:1.32em;line-height:1;margin-right:.3em;font-variant-numeric:tabular-nums}
 .texto-biblia .vers+.vers .num{margin-left:.15em}
 .texto-biblia .relleno{background:var(--azul-f);border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 .15em}
 .texto-biblia .de{font-size:.7em;color:var(--sub);font-weight:600}
@@ -260,7 +260,7 @@ body.en-lector .principal{padding:0;overflow:hidden}
 .p-hoja{max-width:44em;margin:0 auto}
 .p-solo{font-size:15px;color:var(--sub)}
 .p-notas h3{margin:0 0 .5em;font-size:1.35em;line-height:1.2;letter-spacing:-.018em}
-.p-notas h4{margin:1.3em 0 .2em;font-size:.78em;font-weight:600;color:var(--sub)}
+.p-notas h4{margin:1.3em 0 .2em;font-size:.82em;font-weight:600;color:var(--azul)}
 .p-notas h3+h4{margin-top:0}
 .p-notas p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .p-notas .vacio{padding:0;font-size:.85em}
@@ -280,23 +280,24 @@ body.en-lector .principal{padding:0;overflow:hidden}
 .p-ir.on{color:var(--tinta);font-weight:600}
 .barra .btn.p-sig.espera[disabled]{opacity:1} /* al avanzar no parpadea mientras la pantalla confirma */
 /* La lámina chica: las mismas piezas que la pantalla de la iglesia, a escala (1 unidad = 1 px de una lámina de 1920 px). */
-.mini-lam{--u:calc(100cqw / 1920);--oro:#e8b44a;--ambar:#ffb24d;container-type:inline-size;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:12px;color:#fbf7ef;font-family:Montserrat,sans-serif;text-align:left;
-  background:linear-gradient(90deg,rgba(14,30,48,.9),rgba(14,30,48,.82) 66%,rgba(14,30,48,.4)),linear-gradient(160deg,#5b6b80,#1b2638 60%,#0d1522)}
+.mini-lam{--u:calc(100cqw / 1920);--ambar:#ffb24d;--lila:#b5b4f3;container-type:inline-size;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px var(--borde);color:#f6f7fc;font-family:Montserrat,sans-serif;text-align:left;
+  background:radial-gradient(58% 74% at 78% -14%,rgba(52,88,255,.62),rgba(30,50,200,.36) 40%,rgba(14,22,110,.16) 68%,transparent 94%),radial-gradient(52% 80% at 0% -6%,rgba(18,28,130,.6),rgba(8,12,64,.3) 56%,transparent 90%),#000}
 .mini-caja{position:absolute;top:calc(var(--u) * 96);bottom:calc(var(--u) * 84);left:calc(var(--u) * 144);width:calc(var(--u) * 1632);display:flex;flex-direction:column}
-.mini-lam .b-eti{font-size:calc(var(--u) * 22);letter-spacing:.2em;text-transform:uppercase;font-weight:600;opacity:.9;margin-bottom:calc(var(--u) * 23)}
+.mini-lam .b-eti{font-size:calc(var(--u) * 40);line-height:1.25;font-weight:500;color:#b3b7c9;margin-bottom:calc(var(--u) * 24)}.mini-lam .b-av{display:none}
 .mini-lam .b-enc{display:flow-root}
-.mini-lam .b-punto{display:flex;align-items:flex-start;gap:calc(var(--u) * 27);font-size:calc(var(--u) * 60);font-weight:700;line-height:1.2}
-.mini-lam .b-num{flex:none;width:calc(var(--u) * 84);height:calc(var(--u) * 84);border-radius:50%;background:var(--oro);color:#1d1300;font-size:calc(var(--u) * 46);font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:calc(var(--u) * -6)}
+.mini-lam .b-punto{display:flex;align-items:flex-start;gap:calc(var(--u) * 28);font-size:calc(var(--u) * 72);font-weight:700;letter-spacing:-.015em;line-height:1.16}
+.mini-lam .b-num{flex:none;width:calc(var(--u) * 84);height:calc(var(--u) * 84);border-radius:50%;background:rgba(54,52,141,.5);box-shadow:inset 0 0 0 1px #6463c5;color:#fff;font-size:calc(var(--u) * 46);font-weight:600;letter-spacing:0;display:flex;align-items:center;justify-content:center;margin-top:calc(var(--u) * -1)}
 .mini-lam .b-zona{flex:1;min-height:0;display:flex;padding-top:calc(var(--u) * 24)}
 .mini-lam .b-vers{margin:auto;width:fit-content;max-width:100%}
 .mini-lam .b-ref{font-weight:600;letter-spacing:-.01em;text-align:center;font-size:calc(var(--u) * 116);line-height:1.1;color:var(--ambar)}
 .mini-lam .b-centro{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
-.mini-lam .b-fecha{font-size:calc(var(--u) * 30);letter-spacing:.2em;text-transform:uppercase;font-weight:600;margin-bottom:calc(var(--u) * 24)}
+.mini-lam .b-fecha{font-size:calc(var(--u) * 44);font-weight:500;color:#b3b7c9;margin-bottom:calc(var(--u) * 24)}
 .mini-lam .b-titulo{font-weight:700;letter-spacing:-.015em;overflow-wrap:anywhere;font-size:calc(var(--u) * 104);line-height:1.12;color:var(--ambar)}
+.mini-lam .b-titulo.largo{font-size:calc(var(--u) * 84)}
 .mini-lam .b-cita{margin-top:calc(var(--u) * 30);font-size:calc(var(--u) * 44);font-weight:500;opacity:.9}
-.mini-lam .b-frase{font-size:calc(var(--u) * 64);font-weight:600;line-height:1.3}
-.mini-lam .b-centro .b-eti{color:var(--oro);opacity:1;margin-bottom:calc(var(--u) * 30)}
-.mini-lam .pie{margin-top:auto;padding-top:calc(var(--u) * 30);font-size:calc(var(--u) * 30);font-weight:600;letter-spacing:.2em;text-transform:uppercase}
+.mini-lam .b-frase{font-size:calc(var(--u) * 80);font-weight:600;letter-spacing:-.015em;line-height:1.22}
+.mini-lam .b-centro .b-eti{font-size:calc(var(--u) * 56);font-weight:600;color:var(--lila);margin-bottom:calc(var(--u) * 30)}
+.mini-lam .pie{margin-top:auto;padding-top:calc(var(--u) * 30);font-size:calc(var(--u) * 40);font-weight:500;color:#b3b7c9}
 /* Diálogo, avisos */
 dialog{border:0;border-radius:24px;padding:26px;width:min(460px,92vw);background:var(--solida);color:var(--tinta);box-shadow:0 24px 70px rgba(0,0,0,.3)}
 dialog[open]{animation:dlg .22s cubic-bezier(.2,.8,.2,1)}@keyframes dlg{from{opacity:0;transform:scale(1.06)}}
