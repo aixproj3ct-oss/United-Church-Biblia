@@ -3,7 +3,7 @@
 // versículos todavía sin leer). De ahí sale el bosquejo con revisarCrudo(); así un error de escritura no se pierde.
 import { parseCita } from "../citas.js";
 import { esc } from "../ui.js";
-import { fechaLarga, proximoDomingo } from "../fechas.js";
+import { fechaLarga, fechaConAnio, proximoDomingo, repartirPorFecha } from "../fechas.js";
 import { MAX, MAX_PUNTOS, MAX_VERSOS, MAX_BYTES_PUBLICO, bytesPublico } from "./modelo.js";
 
 const texto = t => (typeof t === "string" ? t : "");
@@ -83,19 +83,32 @@ export function revisarCrudo(crudo) {
     puntos: puntos.map(p => ({ html: p.html, malo: p.malo })) };
 }
 
-const ICO_DER = `<svg class="ico"><use href="#i-der"/></svg>`;
+const ico = id => `<svg class="ico" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const nPuntos = n => `${n} ${n === 1 ? "punto" : "puntos"}`;
+const filaBosquejo = (b, hoy) => `<li><button type="button" class="fila-n" data-bq-abrir="${esc(b.id)}"><span class="fila-t"><b>${esc(b.titulo || "Sin título")}</b>
+  <small>${esc(fechaConAnio(b.fecha, hoy))} · ${nPuntos(b.puntos.length)}</small></span>${ico("der")}</button></li>`;
 
-// La lista: el botón para escribir uno nuevo y una tarjeta por bosquejo (ya vienen del más reciente al más viejo).
-export function vistaListaBosquejos(bosquejos) {
-  const nuevo = `<div class="acciones"><button type="button" class="btn pri" data-bq-abrir="">＋ Nuevo bosquejo</button></div>`;
-  if (!bosquejos.length) {
-    return `<h1>Bosquejo</h1>${nuevo}<p class="vacio">Todavía no hay bosquejos. Toca «Nuevo bosquejo» para escribir el primero.</p>`;
-  }
-  return `<h1>Bosquejo</h1>${nuevo}<ol class="citas">${bosquejos.map(b => {
-    const n = b.puntos.length;
-    return `<li><button type="button" class="cita" data-bq-abrir="${esc(b.id)}"><span class="num-c">${n}</span>
-      <span><b>${esc(b.titulo || "Sin título")}</b><small>${esc(fechaLarga(b.fecha))} · ${n} ${n === 1 ? "punto" : "puntos"}</small></span>${ICO_DER}</button></li>`;
-  }).join("")}</ol>`;
+// Entrada de Bosquejo: solo el actual (hoy, el próximo o el último). Los anteriores quedan detrás de su botón.
+// `presentar(b)`: HTML del botón de presentar (lo arma la app, que sabe si hay pantalla).
+export function vistaInicioBosquejo(bosquejos, { hoy, presentar = () => "" }) {
+  const { actual: b, proximos, anteriores } = repartirPorFecha(bosquejos, hoy);
+  const nuevo = `<li><button type="button" class="fila-n accion" data-bq-abrir="">${ico("mas")}<span class="fila-t"><b>Nuevo bosquejo</b></span></button></li>`;
+  if (!b) return `<h1>Bosquejo</h1><p class="vacio">Todavía no hay bosquejos. Toca «Nuevo bosquejo» para escribir el primero.</p><ul class="grupo">${nuevo}</ul>`;
+  const puntos = b.puntos.map((p, i) => `<li><span class="n">${i + 1}</span><span>${esc(p.frase)}</span></li>`).join("");
+  return `<h1>Bosquejo</h1><section class="card ficha"><button type="button" class="ficha-c" data-bq-abrir="${esc(b.id)}">
+      <span class="fila-t"><span class="eti">${esc(cuando(b.fecha, hoy))}</span><b class="ficha-t">${esc(b.titulo || "Sin título")}</b><small>${nPuntos(b.puntos.length)}</small></span>${ico("der")}</button>
+      <ol class="ficha-l">${puntos}</ol>
+      <div class="acciones">${presentar(b)}<button type="button" class="btn" data-bq-abrir="${esc(b.id)}">Editar</button></div></section>
+    ${proximos.length ? `<h2 class="sec">Próximos</h2><ul class="grupo">${proximos.map(x => filaBosquejo(x, hoy)).join("")}</ul>` : ""}
+    <ul class="grupo mosaico">${anteriores.length ? `<li><button type="button" class="fila-n" data-bq-historial>${ico("hist")}<span class="fila-t"><b>Bosquejos anteriores</b></span><span class="cuantos">${anteriores.length}</span>${ico("der")}</button></li>` : ""}${nuevo}</ul>`;
+}
+// "Hoy · domingo, 27 de diciembre", "Próximo · …" o "Último · …".
+export const cuando = (f, hoy) => `${f === hoy ? "Hoy" : f > hoy ? "Próximo" : "Último"} · ${fechaLarga(f)}`;
+
+export function vistaHistorialBosquejos(bosquejos, { hoy }) {
+  const { anteriores } = repartirPorFecha(bosquejos, hoy);
+  return `<button type="button" class="atras" data-atras>${ico("izq")}Bosquejo</button><h1>Bosquejos anteriores</h1>
+    ${anteriores.length ? `<ul class="grupo">${anteriores.map(b => filaBosquejo(b, hoy)).join("")}</ul>` : `<p class="vacio">Todavía no hay bosquejos anteriores.</p>`}`;
 }
 
 // Marca de cada campo: lo que se ve en la pantalla de la iglesia o lo que es solo para el pastor.
@@ -123,7 +136,7 @@ export function vistaFormBosquejo(b, { maxPuntos = MAX_PUNTOS, crudo = null, pre
   const c = crudo ? normalizarCrudo(crudo, maxPuntos) : bosquejoACrudo(b);
   const rev = revisarCrudo(c);
   const n = c.puntos.length;
-  return `<button type="button" class="enlace" data-bq-volver>‹ Volver a los bosquejos</button><h1>${b ? "Editar bosquejo" : "Nuevo bosquejo"}</h1>${presentar}${enviar}
+  return `<button type="button" class="atras" data-atras>${ico("izq")}Atrás</button><h1>${b ? "Editar bosquejo" : "Nuevo bosquejo"}</h1><div class="acciones bq-acc">${presentar}${enviar}</div>
     <form id="f-bosquejo" class="card form bq-form" novalidate>
       <section class="parte"><h2>1 · Título, fecha y cita principal</h2>
         ${campo("b-titulo", "Título del sermón", true,
@@ -137,7 +150,7 @@ export function vistaFormBosquejo(b, { maxPuntos = MAX_PUNTOS, crudo = null, pre
         ${campo("b-intro", "Introducción", false, area("b-intro", MAX.nota, c.intro, "rows=\"5\""))}</section>
       <section class="parte"><h2>3 · Puntos</h2>
         ${c.puntos.map((p, i) => htmlPunto(p, i, rev.puntos[i], n > 1)).join("")}
-        ${n < maxPuntos ? `<div><button type="button" class="btn" data-bq-agregar>＋ Agregar punto</button></div>` : `<p class="meta">Llegaste al máximo de ${maxPuntos} puntos.</p>`}</section>
+        ${n < maxPuntos ? `<div><button type="button" class="btn" data-bq-agregar>${ico("mas")}Agregar punto</button></div>` : `<p class="meta">Llegaste al máximo de ${maxPuntos} puntos.</p>`}</section>
       <section class="parte"><h2>4 · Aplicación y ¡Recuerda!</h2>
         ${campo("b-aplicacion", "Aplicación", false, area("b-aplicacion", MAX.nota, c.aplicacion, "rows=\"5\""))}
         ${campo("b-recuerda", "¡Recuerda! (una frase corta; si la dejas vacía, no hay lámina final)", true, entrada("b-recuerda", MAX.recuerda, c.recuerda))}</section>

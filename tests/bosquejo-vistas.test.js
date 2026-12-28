@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { vistaListaBosquejos, vistaFormBosquejo, revisarCrudo, bosquejoACrudo } from "../src/bosquejo/vistas.js";
+import { vistaInicioBosquejo, vistaHistorialBosquejos, vistaFormBosquejo, revisarCrudo, bosquejoACrudo } from "../src/bosquejo/vistas.js";
 
 // Ayudantes: una cita {codigo, etiqueta} y un bosquejo válido con fecha real.
 const v = (codigo, etiqueta = codigo) => ({ codigo, etiqueta });
@@ -42,7 +42,7 @@ test("lo escrito por el pastor sale escapado", () => {
   const raro = `<script>alert("x")</script> & 'q'`;
   const b = ejemplo({ titulo: raro, intro: raro, recuerda: raro, aplicacion: raro, conclusion: raro,
     puntos: [{ frase: raro, versos: [], explicacion: raro, ilustracion: raro }] });
-  for (const h of [vistaFormBosquejo(b, { maxPuntos: 6 }), vistaListaBosquejos([b])]) {
+  for (const h of [vistaFormBosquejo(b, { maxPuntos: 6 }), vistaInicioBosquejo([b], { hoy: "2026-10-25" }), vistaHistorialBosquejos([b, { ...b, id: "z", fecha: "2026-11-01" }], { hoy: "2026-11-01" })]) {
     assert.ok(!h.includes("<script>"), "no debe quedar HTML suelto");
     assert.ok(h.includes("&lt;script&gt;"));
   }
@@ -163,21 +163,20 @@ test("un borrador con forma rara no rompe el formulario", () => {
   assert.ok(!/data-punto="6"/.test(mucho));
 });
 
-test("la lista: tarjeta con fecha, título y número de puntos, y el botón Nuevo bosquejo", () => {
-  const lista = [ejemplo({ id: "a", titulo: "La gracia", puntos: [punto(), punto(), punto()] }),
-    ejemplo({ id: "b", fecha: "2026-11-01", titulo: "", puntos: [punto()] })];
-  const h = vistaListaBosquejos(lista);
-  assert.match(h, /Nuevo bosquejo/);
-  assert.match(h, /data-bq-abrir="a"/);
-  assert.match(h, /La gracia/);
-  assert.match(h, /3 puntos/);
-  assert.match(h, /1 punto(?!s)/);
-  assert.match(h, /Sin título/);
-  assert.match(h, /octubre/);
+test("la entrada muestra solo el bosquejo actual; los anteriores quedan detrás de su botón", () => {
+  const lista = [ejemplo({ id: "c", fecha: "2026-11-08", titulo: "Lo que viene" }), ejemplo({ id: "a", fecha: "2026-11-01", titulo: "La gracia", puntos: [punto("Uno"), punto("Dos"), punto("Tres")] }),
+    ejemplo({ id: "b", titulo: "", puntos: [punto()] })];
+  const h = vistaInicioBosquejo(lista, { hoy: "2026-10-28", presentar: b => `[presentar ${b.id}]` });
+  for (const r of [/Próximo · domingo, 1 de noviembre/, /data-bq-abrir="a"/, /La gracia/, /3 puntos/, /Dos/, /\[presentar a\]/, /Nuevo bosquejo/, /Lo que viene/, /data-bq-historial/]) assert.match(h, r);
+  assert.ok(!h.includes('data-bq-abrir="b"'), "el anterior no se ve en la entrada");
+  const ant = vistaHistorialBosquejos(lista, { hoy: "2026-10-28" });
+  for (const r of [/data-bq-abrir="b"/, /Sin título/, /25 de octubre/, /1 punto(?!s)/]) assert.match(ant, r);
+  assert.ok(!ant.includes('data-bq-abrir="a"'));
+  assert.ok(!vistaInicioBosquejo([lista[1]], { hoy: "2026-10-28" }).includes("data-bq-historial"), "sin anteriores no hay botón");
 });
 
-test("la lista vacía invita a escribir el primero", () => {
-  const h = vistaListaBosquejos([]);
+test("la entrada vacía invita a escribir el primero", () => {
+  const h = vistaInicioBosquejo([], { hoy: "2026-10-28" });
   assert.match(h, /Nuevo bosquejo/);
   assert.match(h, /Todavía no hay bosquejos/);
 });

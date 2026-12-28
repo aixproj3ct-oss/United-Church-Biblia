@@ -562,12 +562,17 @@ test("lo que escribió el pastor se escapa en la vista (título, frase, notas, n
   assert.match(html, /&lt;b&gt;negrita&lt;\/b&gt; &quot;comillas&quot;/);
 });
 
-test("htmlContenido trae En pantalla ahora, Sigue, las notas y los botones", async () => {
+test("htmlContenido trae el estado, Sigue, las notas y los botones", async () => {
   const { pres, pantalla } = preparar();
   await pres.empezar(bosquejo(), "RVR1960");
   await pres.irA(3); pantalla(3);
   const html = htmlContenido(pres);
-  assert.match(html, /En pantalla ahora/);
+  // Dos zonas: lo que ve la iglesia (con su estado y Quitar) y, aparte, las notas del pastor.
+  const [iglesia, pastor] = [html.slice(html.indexOf("p-iglesia"), html.indexOf("p-pastor")), html.slice(html.indexOf("p-pastor"), html.indexOf("<footer"))];
+  assert.match(iglesia, /class="estado "><i><\/i>En pantalla[^]*data-p-quitar[^]*mini-lam/);
+  assert.ok(!iglesia.includes("Pablo enumera"));
+  assert.match(pastor, /Solo para ti[^]*Pablo enumera/);
+  assert.ok(!pastor.includes("mini-lam"));
   assert.match(html, /Sigue/);
   assert.match(html, /Pablo enumera/);
   assert.match(html, /data-p-ant/);
@@ -577,6 +582,40 @@ test("htmlContenido trae En pantalla ahora, Sigue, las notas y los botones", asy
   assert.match(html, /data-p-ir="5"/);
   assert.match(html, /class="estado "><i><\/i>En pantalla/);
   assert.ok(!html.includes(SECRETO) || html.includes("Pablo"), "solo las notas de esta lámina");
+});
+
+test("Sigue es una sola línea de texto con la cita, sin otra lámina que le quite espacio a la actual", async () => {
+  const { pres, pantalla } = preparar();
+  await pres.empezar(bosquejo(), "RVR1960"); pantalla(0);
+  const sigue = () => htmlContenido(pres).match(/<p class="p-sigue">[^]*?<\/p>/)[0];
+  assert.equal(htmlContenido(pres).match(/class="mini-lam"/g).length, 1);
+  assert.match(sigue(), /Punto 1: [^]*class="p-cita">[^<]+\d+:\d+/);
+  await pres.irA(1); pantalla(1);
+  assert.doesNotMatch(sigue(), /Punto 1/, "dentro del mismo punto basta la cita");
+  assert.match(sigue(), /class="p-cita">[^<]+\d+:\d+/);
+  await pres.irA(2); pantalla(2);
+  assert.match(sigue(), /Punto 2: Nada nos separa[^]*class="p-cita">[^<]+\d+:\d+/, "si viene otro punto, se dice cuál y con qué cita");
+  await pres.irA(5); pantalla(5);
+  assert.match(sigue(), /Es la última lámina/);
+});
+
+test("la barra de avance llena el tramo actual según sus versículos", async () => {
+  const { pres, pantalla } = preparar();
+  await pres.empezar(bosquejo(), "RVR1960"); pantalla(0);
+  const av = () => Number(htmlContenido(pres).match(/aria-current="step" style="--av:(\d+)%"/)[1]);
+  assert.equal(av(), 100, "el título es una sola lámina");
+  await pres.irA(1); pantalla(1);
+  assert.equal(av(), 50, "primero de los dos versículos del punto 1");
+  await pres.irA(2); pantalla(2);
+  assert.equal(av(), 100);
+});
+
+test("la nota de la introducción no repite su título", async () => {
+  const { pres } = preparar();
+  await pres.empezar({ ...bosquejo(), intro: "Dar la bienvenida" }, "RVR1960");
+  const html = htmlContenido(pres);
+  assert.equal(html.match(/>Introducción</g).length, 1);
+  assert.match(html, /Dar la bienvenida/);
 });
 
 test("htmlContenido deshabilita Anterior al inicio y Siguiente al final, y ofrece Reintentar si no hay respuesta", async () => {

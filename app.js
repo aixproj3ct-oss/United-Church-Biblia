@@ -11,10 +11,10 @@ import { crearCanal, recientesHastaLograr } from "./src/proyeccion/canal.js";
 import { claveDe, temaTelefono } from "./src/bosquejo/cifrado.js";
 import { leerEnvio, enviarBosquejo, crearReceptor, mensajeRecibido } from "./src/bosquejo/envio.js";
 import { armarIndiceDesde, buscar, fichas, palabrasResaltar } from "./src/busqueda.js";
-import { proximoDomingo, fechaLarga, fechaCorta } from "./src/fechas.js";
+import { proximoDomingo, fechaConAnio, repartirPorFecha } from "./src/fechas.js";
 import { esc, aviso } from "./src/ui.js";
 import { MAX_PUNTOS, unirDomingo, recibirBosquejo } from "./src/bosquejo/modelo.js";
-import { vistaListaBosquejos, vistaFormBosquejo, revisarCrudo } from "./src/bosquejo/vistas.js";
+import { vistaInicioBosquejo, vistaHistorialBosquejos, vistaFormBosquejo, revisarCrudo, cuando } from "./src/bosquejo/vistas.js";
 import { crearPresentacion, vistaPresentar, htmlContenido, htmlReloj } from "./src/bosquejo/presentar.js";
 import { LETRAS } from "./src/datos.js";
 import { proy, iniciarLector, conectarPantalla, hayPantalla, sinRespuesta, soltarPantalla, vistaLector, pintarLector,
@@ -54,15 +54,20 @@ const VISTAS = ["domingo", "biblia", "bosquejo", "guardados", "config", "lector"
 const vistaInicial = () => almacen.domingoActual(hoyISO()) ? "domingo" : "biblia";
 const vistaDeHash = () => { const h = location.hash.slice(1); return VISTAS.includes(h) && h !== "lector" && h !== "presentar" ? h : vistaInicial(); };
 let vista = vistaDeHash(), favPendiente = null;
-// Domingo: el plan vigente o la lista con el editor (editando: true; domingoSel: el que se edita, null = nuevo).
-// verDomingo: un domingo anterior abierto solo para consultar (null = el vigente).
-let editando = false, domingoSel = null, verDomingo = null;
+// Pantallas dentro de Domingo y de Bosquejo. Van en el historial del navegador, así el botón Atrás de la tablet también las recorre.
+// Domingo: "inicio" (el sermón actual), "plan" (las citas de verDomingo) o "historial"; con editando se ve el editor de domingoSel (null = nuevo).
+// Bosquejo: "inicio" (el actual) o "historial"; con editandoB se ve el formulario de bosquejoSel (null = nuevo).
+let pantD, verDomingo, editando, domingoSel, pantB, editandoB, bosquejoSel;
+const subActual = () => ({ pantD, verDomingo, editando, domingoSel, pantB, editandoB, bosquejoSel });
+function ponerSub(sub = {}) {
+  ({ pantD, verDomingo, editando, domingoSel, pantB, editandoB, bosquejoSel } =
+    { pantD: "inicio", verDomingo: null, editando: false, domingoSel: null, pantB: "inicio", editandoB: false, bosquejoSel: null, ...sub });
+}
+ponerSub();
 // Lo que muestra el lector: la cita, si se ve el capítulo completo y qué versión (null = la principal).
 let lectura = null, libroSel = null, testamento = "at", pestana = "historial";
 // Búsqueda por texto: el índice se arma una vez (al primer uso) y se descarta si cambian las versiones.
 let indice = null, busqueda = null;
-// Bosquejo: la lista, o el formulario (editandoB: true; bosquejoSel: el que se edita, null = nuevo).
-let editandoB = false, bosquejoSel = null;
 
 const SIN_ESPACIO = "No se pudo guardar en la tablet: falta espacio";
 // Muestra msg solo si lo último quedó escrito en la tablet; si no, avisa que falta espacio (nunca dice "guardado").
@@ -124,7 +129,7 @@ function guardarBorradorEditor() {
   if (!hayCambiosEditor()) return borrarBorrador();
   try { sessionStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ sel: domingoSel, ...valoresEditor() })); } catch { /* sin sessionStorage */ }
 }
-// Antes de salir del editor (otra sección, "Volver al plan", otro domingo): si hay cambios, pide confirmar.
+// Antes de salir del editor (otra sección o «Atrás»): si hay cambios, pide confirmar.
 async function puedeSalirEditor() {
   if (vista !== "domingo" || !editando || !hayCambiosEditor()) return true;
   if (!await confirmar("Tienes cambios sin guardar. ¿Salir sin guardar?", "Salir sin guardar", "Seguir editando")) return false;
@@ -191,43 +196,63 @@ function marcarSermon({ id, i }) {
   try { localStorage.setItem(CLAVE_SERMON, JSON.stringify({ id, i, vistas: [...new Set([...antes, i])] })); } catch { /* sin espacio: solo se pierde la marca */ }
 }
 
+const nCitas = n => `${n} ${n === 1 ? "cita" : "citas"}`;
+const atras = texto => `<button type="button" class="atras" data-atras>${ic("izq")}${texto}</button>`;
+const filaDomingo = d => `<li><button class="fila-n" data-ver-domingo="${esc(d.id)}"><span class="fila-t"><b>${esc(d.titulo || "Sin título")}</b>
+  <small>${esc(fechaConAnio(d.fecha, hoyISO()))} · ${nCitas(d.citas.length)}</small></span>${ic("der")}</button></li>`;
+const bosquejoDe = d => almacen.bosquejos().find(x => x.domingoId === d.id);
+// Por dónde va el sermón de este domingo, o null si no se ha empezado.
+const progresoDe = d => { const s = leerSermon(); return s?.id === d.id && d.citas[s.i] ? s : null; };
+const botonSermon = (d, prog) => !d.citas.length ? ""
+  : `<button class="btn pri" data-empezar="${esc(d.id)}" data-desde="${prog?.i ?? 0}">${ic("play")}${prog ? `Seguir sermón · cita ${prog.i + 1}` : "Empezar sermón"}</button>`;
+
+// El anillo de la ficha: cuántas citas (o puntos) tiene y, si el sermón ya empezó, por cuál va.
+const aro = (n, total, que) => `<span class="aro"><svg viewBox="0 0 124 124" aria-hidden="true"><circle cx="62" cy="62" r="56"/>${n ? `<circle cx="62" cy="62" r="56" pathLength="100" stroke-dasharray="${Math.round(n / total * 100)} 200"/>` : ""}</svg>
+  <span><b>${n || total}</b><span class="aro-t">${n ? `de ${total} ${que}` : que}</span></span></span>`;
+
 function vistaDomingo() {
   if (editando) return vistaEditor();
-  const vigente = almacen.domingoActual(hoyISO());
-  const consulta = verDomingo ? almacen.domingos().find(x => x.id === verDomingo && x.id !== vigente?.id) ?? null : null;
-  const d = consulta ?? vigente;
-  if (!d) return `${saludo()}<h1>Domingo</h1><div class="card form"><h2>Aún no hay un domingo preparado</h2>
-    <p class="meta">Anota las citas del sermón y aquí aparecerán como botones, listas para proyectar.</p>
-    <div><button class="btn pri" data-editar="">${ic("edit")}Preparar el domingo</button></div></div>`;
-  const etiqueta = consulta ? "DOMINGO ANTERIOR" : d.fecha === hoyISO() ? "HOY" : d.fecha > hoyISO() ? "PRÓXIMO DOMINGO" : "ÚLTIMO DOMINGO";
-  const s = leerSermon(), prog = !consulta && s?.id === d.id && d.citas[s.i] ? s : null;
-  const boton = consulta || !d.citas.length ? ""
-    : prog ? `<button class="btn ambar" data-empezar="${esc(d.id)}" data-desde="${prog.i}">${ic("play")}Seguir sermón · cita ${prog.i + 1}</button>`
-    : `<button class="btn ambar" data-empezar="${esc(d.id)}" data-desde="0">${ic("play")}Empezar sermón</button>`;
-  // Un domingo anterior es solo para consultar: sus citas se abren sueltas, sin el plan en la barra.
-  const bq = almacen.bosquejos().find(x => x.domingoId === d.id);
+  const partes = repartirPorFecha(almacen.domingos(), hoyISO());
+  if (pantD === "historial") return vistaHistorialDomingos(partes.anteriores);
+  const d = pantD === "plan" && almacen.domingos().find(x => x.id === verDomingo);
+  return d ? vistaPlan(d, partes) : vistaInicioDomingo(partes);
+}
+
+// La entrada: solo el sermón actual. Sus citas se ven al tocarlo y los domingos anteriores quedan detrás de su botón.
+function vistaInicioDomingo({ actual: d, proximos, anteriores }) {
+  const otro = `<li><button class="fila-n accion" data-editar="">${ic("mas")}<span class="fila-t"><b>${d ? "Preparar otro domingo" : "Preparar el domingo"}</b></span></button></li>`;
+  if (!d) return `${saludo()}<h1>Domingo</h1><p class="vacio">Aún no hay un domingo preparado. Anota las citas del sermón y aquí aparecerán, listas para proyectar.</p><ul class="grupo">${otro}</ul>`;
+  const prog = progresoDe(d);
+  return `${saludo()}<h1>Domingo</h1><section class="card ficha"><button class="ficha-c" data-ver-domingo="${esc(d.id)}">
+      <span class="fila-t"><span class="eti">${esc(cuando(d.fecha, hoyISO()))}</span><b class="ficha-t">${esc(d.titulo || "Sin título")}</b>
+      <small>${bosquejoDe(d) ? "Con bosquejo" : "Toca para ver las citas"}</small></span>${aro(prog ? prog.i + 1 : 0, d.citas.length, d.citas.length === 1 ? "cita" : "citas")}</button>
+      ${prog ? `<div class="acciones">${botonSermon(d, prog)}</div>` : ""}</section>
+    ${proximos.length ? `<h2 class="sec">Próximos domingos</h2><ul class="grupo">${proximos.map(filaDomingo).join("")}</ul>` : ""}
+    <ul class="grupo mosaico">${anteriores.length ? `<li><button class="fila-n" data-historial-dom>${ic("hist")}<span class="fila-t"><b>Domingos anteriores</b></span><span class="cuantos">${anteriores.length}</span>${ic("der")}</button></li>` : ""}${otro}</ul>`;
+}
+
+function vistaHistorialDomingos(anteriores) {
+  return `${atras("Domingo")}<h1>Domingos anteriores</h1>
+    ${anteriores.length ? `<ul class="grupo">${anteriores.map(filaDomingo).join("")}</ul>` : `<p class="vacio">Todavía no hay domingos anteriores.</p>`}`;
+}
+
+// Un domingo por dentro: empezar, presentar, editar y la lista de citas.
+// Uno anterior es solo para consultar: sus citas se abren sueltas, sin el plan en la barra.
+function vistaPlan(d, { anteriores }) {
+  const consulta = anteriores.includes(d), prog = consulta ? null : progresoDe(d), bq = bosquejoDe(d);
   const citas = d.citas.map((c, i) => {
     const estado = prog?.i === i ? "actual" : prog?.vistas.includes(i) ? "leida" : "";
     const enPantalla = proy.activo && proy.codigo === c.codigo;
     const marca = estado === "actual" ? `<span class="marca-c"><i></i>Leyendo ahora${enPantalla ? " · en pantalla" : ""}</span>`
-      : estado === "leida" ? `<span class="marca-c leida">leída</span>` : ic("der");
+      : estado === "leida" ? `<span class="marca-c">Leída</span>` : "";
     return `<li><button class="cita ${estado}" data-cita="${enc(c)}" ${consulta ? "" : `data-domingo-i="${enc({ id: d.id, i })}"`} ${estado === "actual" ? 'aria-current="step"' : ""}>
-      <span class="num-c">${estado === "leida" ? ic("ok") : i + 1}</span><span><b>${esc(c.etiqueta)}</b>${c.titulo ? `<small>${esc(c.titulo)}</small>` : ""}</span>${marca}</button></li>`;
+      <span class="num-c">${estado === "leida" ? ic("ok") : i + 1}</span><span class="fila-t"><b>${esc(c.etiqueta)}</b>${c.titulo ? `<small>${esc(c.titulo)}</small>` : ""}</span>${marca}${ic("der")}</button></li>`;
   }).join("");
-  const anteriores = almacen.domingos().filter(x => x.id !== vigente?.id && x.fecha < (vigente?.fecha ?? hoyISO())).slice(0, 8);
-  return `${saludo()}<div class="dom-grid"><section class="dom-plan">
-      <div class="cab-dom"><div><div class="eti oro">${etiqueta} · ${esc(fechaLarga(d.fecha).toUpperCase())}</div>
-        <span class="ref">${esc(d.titulo || "Sin título")}</span></div>${boton}</div>
-      ${bq ? botonPresentar(bq) : ""}
-      <ol class="citas">${citas}</ol>
-      <div class="acciones">${consulta ? `<button class="enlace" data-ver-domingo="">‹ Volver al domingo actual</button>` : ""}
-        <button class="enlace" data-editar="${esc(d.id)}">${ic("edit")}Editar este domingo</button></div></section>
-    <aside class="card dom-ant" aria-label="Domingos anteriores"><h2>Domingos anteriores</h2>
-      <p class="meta">Solo para consultar. Tocar uno abre sus citas; para cambiarlo, «Editar».</p>
-      ${anteriores.length ? anteriores.map(x => `<div class="ant ${x.id === consulta?.id ? "sel" : ""}"><span><b>${esc(fechaCorta(x.fecha))}</b>
-        <small>${esc(x.titulo || "Sin título")} · ${x.citas.length} ${x.citas.length === 1 ? "cita" : "citas"}</small></span>
-        <button class="btn peq" data-ver-domingo="${esc(x.id)}">Ver</button></div>`).join("") : `<p class="vacio">Todavía no hay domingos anteriores.</p>`}
-      <button class="btn marino" data-editar="">＋ Preparar otro domingo</button></aside></div>`;
+  return `<div class="sup">${atras(consulta ? "Anteriores" : "Domingo")}<button class="atras" data-editar="${esc(d.id)}">Editar</button></div>
+    <div class="eti">${esc(consulta ? `Domingo anterior · ${fechaConAnio(d.fecha, hoyISO())}` : cuando(d.fecha, hoyISO()))}</div>
+    <h1>${esc(d.titulo || "Sin título")}</h1>
+    <div class="acciones">${consulta ? "" : botonSermon(d, prog)}${bq ? botonPresentar(bq) : ""}</div>
+    <h2 class="sec">${nCitas(d.citas.length)}</h2><ol class="grupo">${citas}</ol>`;
 }
 
 function lineasDomingo(txt) {
@@ -238,12 +263,9 @@ function lineasDomingo(txt) {
 }
 
 function vistaEditor() {
-  const ds = [...almacen.domingos()].sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const d = ds.find(x => x.id === domingoSel) || null;
+  const d = almacen.domingos().find(x => x.id === domingoSel) || null;
   const texto = d ? d.citas.map(c => c.etiqueta + (c.titulo ? ` / ${c.titulo}` : "")).join("\n") : "";
-  return `<button class="enlace" data-plan>‹ Volver al plan</button><h1>Domingos</h1>
-    <div class="domingos-lista"><button class="btn ${d ? "" : "pri"}" data-domingo="">＋ Nuevo domingo</button>
-      ${ds.map(x => `<button class="domingo-mini ${x.id === domingoSel ? "sel" : ""}" data-domingo="${esc(x.id)}"><b>${esc(x.titulo || "Sin título")}</b><br><small>${esc(fechaLarga(x.fecha))} · ${x.citas.length} citas</small></button>`).join("")}</div>
+  return `${atras("Atrás")}<h1>${d ? "Editar domingo" : "Nuevo domingo"}</h1>
     <form id="f-domingo" class="card form">
       <label for="d-fecha">Fecha<input type="date" id="d-fecha" required value="${esc(d?.fecha || proximoDomingo(new Date()))}"></label>
       <label for="d-titulo">Título del sermón (opcional)<input id="d-titulo" maxlength="80" value="${esc(d?.titulo || "")}"></label>
@@ -336,7 +358,8 @@ async function ofrecerBorradorBq() {
 }
 
 function vistaBosquejo() {
-  if (!editandoB) return `${saludo()}${vistaListaBosquejos(almacen.bosquejos())}`;
+  if (!editandoB) return pantB === "historial" ? vistaHistorialBosquejos(almacen.bosquejos(), { hoy: hoyISO() })
+    : `${saludo()}${vistaInicioBosquejo(almacen.bosquejos(), { hoy: hoyISO(), presentar: botonPresentar })}`;
   const b = bosquejoActual();
   if (!b) bosquejoSel = null; // el bosquejo ya no existe (p. ej. se restauró una copia): se trata como uno nuevo
   return vistaFormBosquejo(b, { maxPuntos: MAX_PUNTOS, presentar: b ? botonPresentar(b) : "", enviar: b ? htmlEnviar() : "" });
@@ -346,8 +369,8 @@ function vistaBosquejo() {
 // El botón de Domingo y del formulario. Sin pantalla conectada se ve apagado, con la razón (así se sabe que existe).
 function botonPresentar(b) {
   const sigue = presentacion.activa() && presentacion.bosquejo().id === b.id, hay = hayPantalla();
-  return `<div class="dom-bq"><button type="button" class="btn marino" data-presentar="${esc(b.id)}" ${hay ? "" : "disabled"}>${ic("bosq")}${sigue ? "Seguir presentando" : "Presentar bosquejo"}</button>
-    ${hay ? "" : `<span class="meta">Conecta la pantalla en Configuración</span>`}</div>`;
+  return `<span class="dom-bq"><button type="button" class="btn tinte" data-presentar="${esc(b.id)}" ${hay ? "" : "disabled"}>${ic("pant")}${sigue ? "Seguir presentando" : "Presentar bosquejo"}</button>
+    ${hay ? "" : `<span class="meta">Conecta la pantalla en Configuración</span>`}</span>`;
 }
 const horaActual = () => new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 
@@ -368,7 +391,6 @@ async function presentarBosquejo(id) {
       presentacion.empezar(b, sigla || "Biblia"); // sin Biblia en la tablet, la PC usa la suya
     }
     else presentacion.retomar(); // al volver: si la lámina no llegó se manda otra vez; si llegó, que la pantalla diga qué muestra
-    editandoB = false;
     ir("presentar");
   } finally { iniciandoP = false; }
 }
@@ -381,8 +403,15 @@ function repintarPresentacion() {
   document.querySelectorAll("#p-versiones button").forEach(b => { const on = b.dataset.pVersion === presentacion.sigla(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   const ahora = c.querySelector(".p-notas");
   if (ahora && ahora.dataset.lam === lam) ahora.scrollTop = y;
-  pintarRelojP();
+  pintarMasTexto(); pintarRelojP();
 }
+// «Hay más texto»: solo se ve mientras quede algo de las notas por debajo de la pantalla.
+function pintarMasTexto() {
+  const n = $(".p-notas"), m = $(".p-mas");
+  if (n && m) m.hidden = n.scrollHeight - n.scrollTop - n.clientHeight < 12;
+}
+document.addEventListener("scroll", ev => { if (ev.target.classList?.contains("p-notas")) pintarMasTexto(); }, { capture: true, passive: true });
+window.addEventListener("resize", pintarMasTexto);
 function pintarRelojP() { const r = $("#p-reloj"); if (r && presentacion.activa()) r.innerHTML = htmlReloj(horaActual(), presentacion.estado().minutos); }
 // El reloj se actualiza cada 15 s, solo mientras la vista de presentar está abierta.
 function ajustarRelojP() {
@@ -392,7 +421,7 @@ function ajustarRelojP() {
 async function quitarPresentacion() {
   try { await presentacion.quitar(); }
   catch (e) { return aviso(textoFallo(e), 6000); }
-  if (history.state?.vista === "presentar") history.back(); else ir(vistaInicial());
+  if (history.state?.vista === "presentar") volver(); else ir(vistaInicial());
 }
 
 // Guarda el bosquejo y deja el domingo de esa fecha con su título y sus citas (si ya tenía otras, antes pregunta).
@@ -414,7 +443,7 @@ async function guardarBosquejoForm(form, { cerrar = true } = {}) {
     if (!almacen.persistido()) { aviso(`${SIN_ESPACIO}. Lo que escribiste sigue aquí.`, 8000); return false; }
     borrarBorradorBq();
     if (cerrar) {
-      editandoB = false; pintar(); $("#vista").scrollTop = 0;
+      volver(); // a la pantalla desde la que se abrió el formulario
       if (domingoId) avisoGuardado("Bosquejo guardado");
     } else { const y = $("#vista").scrollTop; pintar(); $("#vista").scrollTop = y; }
     return true;
@@ -618,7 +647,7 @@ function aplicarTema() {
   const c = almacen.config(), oscuro = c.tema === "oscuro";
   document.documentElement.dataset.tema = oscuro ? "oscuro" : "claro";
   document.documentElement.dataset.letra = c.letra;
-  $('meta[name="theme-color"]')?.setAttribute("content", oscuro ? "#000000" : "#07122b");
+  $('meta[name="theme-color"]')?.setAttribute("content", oscuro ? "#000000" : "#f2f2f7");
 }
 
 // Resultado de «Probar conexión». Se redibuja solo su renglón, para no borrar lo que se esté escribiendo en Configuración.
@@ -694,7 +723,7 @@ async function pintarVersiones() {
     <div class="acciones"><label class="btn peq">Cargar archivo<input type="file" id="c-biblia" accept=".xml,.XML,text/xml,application/xml" hidden></label></div>`;
   const cap = principal && await biblias.capitulo(principal, "JHN", 3);
   const p = $("#c-previa");
-  if (cap?.[16] && p?.isConnected) p.innerHTML = `<b class="num">16</b>${esc(cap[16])} <span class="ref" style="color:var(--oro-t)">Juan 3:16</span>`;
+  if (cap?.[16] && p?.isConnected) p.innerHTML = `<b class="num">16</b>${esc(cap[16])} <span class="ref">Juan 3:16</span>`;
 }
 
 const nombreCopia = ext => `united-church-respaldo-${hoyISO()}.${ext}`;
@@ -735,13 +764,14 @@ const repintarLector = () => pintarLector(lectura).then(sincronizarProyeccion)
 // ---------- Navegación ----------
 function pintar() {
   aplicarTema();
+  $("#vista").classList.remove("entra", "sale"); // el deslizamiento es de una sola vez: no se repite al redibujar
   const completa = vista === "lector" || vista === "presentar"; // a pantalla completa, sin la barra lateral
   luzDelLector(completa); // la tablet no se apaga mientras se lee o se presenta
   document.body.classList.toggle("en-lector", completa);
   $("#vista").innerHTML = { domingo: vistaDomingo, biblia: vistaBiblia, bosquejo: vistaBosquejo, guardados: vistaGuardados, config: vistaConfig, lector: () => vistaLector(lectura),
     presentar: () => vistaPresentar(presentacion, { hora: horaActual(), versiones: versionesP }) }[vista]();
   ajustarRelojP();
-  if (vista === "presentar") pintarHerramientas();
+  if (vista === "presentar") { pintarHerramientas(); pintarMasTexto(); }
   document.querySelectorAll(".nav [data-ir]").forEach(b => b.classList.toggle("activa", b.dataset.ir === vista));
   if (vista === "domingo" && editando) { previstaDomingo(); baseEd = valoresEditor(); }
   if (vista === "bosquejo" && editandoB) { revisarFormBq(); baseBq = crudoDeForm(); }
@@ -750,43 +780,73 @@ function pintar() {
   if (vista === "lector") repintarLector();
 }
 
+// Cada paso guarda qué se veía; al volver, se retoma la misma pantalla y a la misma altura.
+const estadoNav = () => ({ vista, lectura: vista === "lector" ? lectura : null, sub: subActual() });
+const recordarAltura = () => history.replaceState({ ...history.state, y: $("#vista").scrollTop }, "");
+const deslizar = clase => $("#vista").classList.add(clase); // después de pintar(), que quita la anterior
 function ir(v, nueva = false) {
-  if (v !== vista || nueva) history.pushState({ vista: v, lectura: v === "lector" ? lectura : null }, "", "#" + v);
-  vista = v; pintar(); $("#vista").scrollTop = 0;
+  if (v !== vista || nueva) { recordarAltura(); vista = v; history.pushState(estadoNav(), "", "#" + v); }
+  pintar(); $("#vista").scrollTop = 0;
+}
+// Abre una pantalla de adentro de la misma pestaña (las citas, el historial, un editor).
+function entrar(cambios) {
+  recordarAltura();
+  ponerSub({ ...subActual(), ...cambios }); history.pushState(estadoNav(), "", "#" + vista);
+  pintar(); $("#vista").scrollTop = 0; deslizar("entra");
+}
+// Volver tarda un instante: mientras tanto no se aceptan toques (un doble toque en «Atrás» no retrocede dos pantallas).
+let volviendo = 0;
+function volver() {
+  if (volviendo) return;
+  volviendo = setTimeout(() => { volviendo = 0; }, 1500); // por si no había a dónde volver
+  history.back();
 }
 window.addEventListener("popstate", ev => {
-  const v = VISTAS.includes(ev.state?.vista) ? ev.state.vista : vistaDeHash();
-  if ((v === "lector" && !ev.state?.lectura) || (v === "presentar" && !presentacion.activa())) vista = vistaInicial();
+  clearTimeout(volviendo); volviendo = 0;
+  const v = VISTAS.includes(ev.state?.vista) ? ev.state.vista : vistaDeHash(), misma = v === vista;
+  ponerSub(ev.state?.sub);
+  if ((v === "lector" && !ev.state?.lectura) || (v === "presentar" && !presentacion.activa())) { vista = vistaInicial(); ponerSub(); }
   else { vista = v; if (v === "lector") { lectura = ev.state.lectura; alVolver(lectura); } }
-  pintar(); $("#vista").scrollTop = 0;
+  pintar(); $("#vista").scrollTop = ev.state?.y ?? 0;
+  if (misma) deslizar("sale");
+  if (vista === "domingo" && editando) ofrecerBorrador();
+  if (vista === "bosquejo" && editandoB) ofrecerBorradorBq();
 });
 
 // ---------- Eventos ----------
 document.addEventListener("click", async ev => {
   const t = ev.target.closest("button,[data-ir]");
-  if (!t) return;
+  if (!t || volviendo) return;
   const d = t.dataset;
   if (d.ir) {
     if (!await puedeSalirEditor() || !await puedeSalirBosquejo()) return;
-    if (d.ir === "domingo") { editando = false; verDomingo = null; }
-    if (d.ir === "bosquejo") editandoB = false;
-    ir(d.ir);
+    // Tocar la pestaña en la que ya se está vuelve a su entrada.
+    const adentro = d.ir === vista && ((vista === "domingo" && (editando || pantD !== "inicio")) || (vista === "bosquejo" && (editandoB || pantB !== "inicio")));
+    ponerSub(); ir(d.ir, adentro);
     // Al entrar a Biblia se escribe de una vez, salvo que ya haya resultados o un pasaje abierto en pantalla (no abrir el teclado).
     if (d.ir === "biblia" && !busqueda && !proy.activo) $("#q")?.focus();
     // Con la tablet quieta en la vista Biblia (nunca desde el lector) se empieza a armar la búsqueda.
     if (d.ir === "biblia" && !proy.activo) prepararIndice().catch(() => {});
     return;
   }
-  if (t.hasAttribute("data-volver")) return history.back();
+  if (t.hasAttribute("data-volver")) return volver();
   // Inicio: de un salto a la pantalla principal (Domingo, o Biblia si no hay domingo), sin ir atrás varias veces.
   // Lo proyectado sigue en la pantalla de la iglesia; "Seguir sermón" vuelve a la cita.
-  if (t.hasAttribute("data-inicio")) { editando = false; verDomingo = null; return ir(vistaInicial()); }
+  if (t.hasAttribute("data-inicio")) { ponerSub(); return ir(vistaInicial()); }
+  if (t.hasAttribute("data-atras")) {
+    if (!await puedeSalirEditor() || !await puedeSalirBosquejo()) return;
+    return volver();
+  }
   if (t.hasAttribute("data-buscar")) { ir("biblia"); return $("#q")?.focus(); }
   if (d.presentar !== undefined) return presentarBosquejo(d.presentar);
   if (t.hasAttribute("data-p-ant")) return presentacion.anterior();
   if (t.hasAttribute("data-p-sig")) return presentacion.siguiente();
   if (d.pIr !== undefined) return presentacion.irA(Number(d.pIr));
   if (d.pVersion) return presentacion.cambiarVersion(d.pVersion);
+  if (t.hasAttribute("data-p-mas")) { // baja casi una pantalla: las dos últimas líneas quedan arriba para no perder el hilo
+    const n = $(".p-notas");
+    return n.scrollBy({ top: n.clientHeight - 130, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
   if (t.hasAttribute("data-p-reintentar")) return presentacion.reintentar();
   if (t.hasAttribute("data-p-quitar")) return quitarPresentacion();
   if (t.hasAttribute("data-proyectar")) return proyectarActual();
@@ -820,13 +880,15 @@ document.addEventListener("click", async ev => {
   if (d.letraPaso) {
     const i = LETRAS.indexOf(almacen.config().letra) + Number(d.letraPaso);
     if (!LETRAS[i]) return;
-    almacen.guardarConfig({ letra: LETRAS[i] }); aplicarTema(); pintarHerramientas(); return avisoGuardado();
+    almacen.guardarConfig({ letra: LETRAS[i] }); aplicarTema(); pintarHerramientas(); pintarMasTexto(); return avisoGuardado();
   }
   if (t.hasAttribute("data-tema-cambiar")) {
     almacen.guardarConfig({ tema: almacen.config().tema === "oscuro" ? "claro" : "oscuro" });
     aplicarTema(); pintarHerramientas(); return avisoGuardado();
   }
-  if (d.verDomingo !== undefined) { verDomingo = d.verDomingo || null; pintar(); return ($("#vista").scrollTop = 0); }
+  if (d.verDomingo) return entrar({ pantD: "plan", verDomingo: d.verDomingo });
+  if (t.hasAttribute("data-historial-dom")) return entrar({ pantD: "historial" });
+  if (t.hasAttribute("data-bq-historial")) return entrar({ pantB: "historial" });
   if (d.tema) { almacen.guardarConfig({ tema: d.tema }); pintar(); return avisoGuardado(); }
   if (d.letra) { almacen.guardarConfig({ letra: d.letra }); pintar(); return avisoGuardado(); }
   if (d.orientacion) { almacen.guardarConfig({ orientacion: d.orientacion }); pintar(); fijarOrientacion(); return avisoGuardado(); }
@@ -874,16 +936,12 @@ document.addEventListener("click", async ev => {
   if (d.quitar) { almacen.quitarFavorito(d.quitar); pintar(); return avisoGuardado(); }
   if (d.sugerir !== undefined) { $("#q").value = d.sugerir; pista(); return $("#q").focus(); }
   if (d.editar !== undefined) {
-    editando = true; domingoSel = d.editar || null; pintar(); $("#vista").scrollTop = 0;
+    entrar({ editando: true, domingoSel: d.editar || null });
     return ofrecerBorrador();
   }
   if (d.bqAbrir !== undefined) {
-    editandoB = true; bosquejoSel = d.bqAbrir || null; pintar(); $("#vista").scrollTop = 0;
+    entrar({ editandoB: true, bosquejoSel: d.bqAbrir || null });
     return ofrecerBorradorBq();
-  }
-  if (t.hasAttribute("data-bq-volver")) {
-    if (!await puedeSalirBosquejo()) return;
-    editandoB = false; pintar(); return ($("#vista").scrollTop = 0);
   }
   if (t.hasAttribute("data-bq-agregar")) {
     const c = crudoDeForm();
@@ -903,21 +961,12 @@ document.addEventListener("click", async ev => {
   }
   if (t.id === "b-borrar") {
     if (!await confirmar("¿Borrar este bosquejo? El domingo no se toca.", "Sí, borrar", "Cancelar")) return;
-    almacen.borrarBosquejo(bosquejoSel); bosquejoSel = null; editandoB = false; borrarBorradorBq(); pintar(); $("#vista").scrollTop = 0;
+    almacen.borrarBosquejo(bosquejoSel); borrarBorradorBq(); volver();
     return avisoGuardado("Bosquejo borrado");
-  }
-  if (t.hasAttribute("data-plan")) {
-    if (!await puedeSalirEditor()) return;
-    editando = false; return pintar();
-  }
-  if (d.domingo !== undefined) {
-    if (!await puedeSalirEditor()) return;
-    domingoSel = d.domingo || null; pintar();
-    return ofrecerBorrador();
   }
   if (d.serie) { document.querySelectorAll("#fav-series .chip").forEach(c => c.classList.toggle("sel", c === t)); $("#fav-nueva").value = d.serie; }
   if (t.id === "d-borrar" && await confirmar("¿Borrar este domingo?", "Sí, borrar", "Cancelar")) {
-    almacen.borrarDomingo(domingoSel); domingoSel = null; borrarBorrador(); pintar();
+    almacen.borrarDomingo(domingoSel); borrarBorrador(); volver();
     avisoGuardado("Domingo borrado");
   }
   if (t.id === "c-exportar") descargarCopia(almacen.exportar(), `Se inició la descarga de la copia (${nombreCopia("json")}). Búscala en la carpeta Descargas.`);
@@ -965,7 +1014,7 @@ document.addEventListener("submit", ev => {
     domingoSel = id;
     // Sin espacio: el editor queda abierto con lo escrito (y el borrador) para reintentar; no se dice "guardado".
     if (!almacen.persistido()) return aviso(`${SIN_ESPACIO}. Lo que escribiste sigue aquí.`, 8000);
-    borrarBorrador(); editando = false; pintar(); aviso("Domingo guardado");
+    borrarBorrador(); volver(); aviso("Domingo guardado");
   }
   if (f.id === "f-bosquejo") return guardarBosquejoForm(f);
   if (f.id === "f-pastor") {
@@ -1024,7 +1073,7 @@ document.addEventListener("change", async ev => {
       inp.value = "";
       return aviso(e?.message === "Archivo no válido" ? "Ese archivo no es una copia válida de United Church" : "No se pudo restaurar la copia; tus datos siguen como estaban.", 7000);
     }
-    borrarBorrador(); editando = false; borrarBorradorBq(); editandoB = false;
+    borrarBorrador(); borrarBorradorBq(); ponerSub();
     try { pintar(); }
     catch (e) { console.error("Pintar tras restaurar:", e); inp.value = ""; return aviso("La copia se restauró, pero la pantalla no se pudo actualizar. Cierra y abre la app.", 8000); }
     const resto = n ? `${n} elementos dañados se omitieron. ` : "";
@@ -1049,7 +1098,7 @@ try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* no disponi
   if (ilegible) aviso(`Los datos guardados no se pudieron leer y se apartaron${copia ? " (hay copia)" : ""}. Empiezas con la app vacía.`, 10000);
   else if (descartados) aviso(`${descartados} ${descartados === 1 ? "elemento dañado se apartó" : "elementos dañados se apartaron"}${copia ? " (hay copia)" : ""}`, 10000);
 }
-history.replaceState({ vista }, "", "#" + vista);
+history.replaceState(estadoNav(), "", "#" + vista);
 if ("serviceWorker" in navigator) {
   // Solo avisa si ya había una versión controlando la página (la primera instalación no es una actualización).
   const habia = !!navigator.serviceWorker.controller;

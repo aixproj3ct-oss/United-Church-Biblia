@@ -362,7 +362,7 @@ export function pintarBarra() {
     const { d, i } = plan, n = d.citas.length, sig = d.citas[i + 1];
     planHTML = `<div class="zona plan-g">${i > 0 ? `<button class="btn" data-dom-paso="-1">${ic("izq")}Cita ${i}</button>` : ""}
       <span class="plan"><b>Cita ${i + 1} de ${n}</b><small>${sig ? `sigue ${esc(sig.etiqueta)}` : "última del plan"}</small></span>
-      ${sig ? `<button class="btn ${quedan ? "marino" : "hay-mas"}" data-dom-paso="1">Siguiente cita${ic("der")}</button>` : ""}</div>`;
+      ${sig ? `<button class="btn ${quedan ? "" : "hay-mas"}" data-dom-paso="1">Siguiente cita${ic("der")}</button>` : ""}</div>`;
   }
   const quitar = proy.activo ? `<button class="btn peli quitar" data-quitar-pantalla>Quitar</button>` : "";
   const enPantalla = proy.activo ? `<span class="que">${esc(lineaPantalla())}</span>` : "";

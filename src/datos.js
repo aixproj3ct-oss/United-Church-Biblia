@@ -1,7 +1,7 @@
 // Datos del pastor guardados solo en la tablet (localStorage). Nada sale del dispositivo.
 import { normalizarCodigo } from "./proyeccion/mensajes.js";
 import { validoCita } from "./citas.js";
-import { fechaReal } from "./fechas.js";
+import { fechaReal, repartirPorFecha } from "./fechas.js";
 import { sanearBosquejo } from "./bosquejo/modelo.js";
 const CLAVE = "uc-biblia-v1";
 const MAX_HISTORIAL = 30;
@@ -148,10 +148,7 @@ export function crearAlmacen(storage = almacenamientoPorDefecto(), reloj = () =>
       return s.id;
     },
     borrarBosquejo(id) { e.bosquejos = e.bosquejos.filter(b => b.id !== id); return guardar(); },
-    domingoActual(hoy) {
-      const prox = e.domingos.filter(d => d.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
-      return prox || [...e.domingos].sort((a, b) => b.fecha.localeCompare(a.fecha))[0] || null;
-    },
+    domingoActual: hoy => repartirPorFecha(e.domingos, hoy).actual,
     favoritos: () => [...e.favoritos],
     series: () => [...new Set(e.favoritos.map(f => f.serie))].sort((a, b) => a.localeCompare(b, "es")),
     // Los modificadores devuelven true si el cambio quedó guardado en la tablet y false si no.

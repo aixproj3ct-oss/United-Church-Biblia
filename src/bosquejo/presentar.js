@@ -203,46 +203,51 @@ export function textoEnvio(est) {
 export const htmlReloj = (hora, minutos) =>
   `<b>${esc(hora)}</b><br>${minutos < 1 ? "recién empezó" : `predicando hace ${minutos} min`}`;
 
-const nVersos = n => (n === 1 ? "1 versículo" : `${n} versículos`);
-
+// Lo que viene, en una sola línea debajo de la lámina: "Sigue  Punto 1: Orar es pedir · Lucas 11:1".
+// Si no cabe se recorta la frase, nunca la cita. Dentro del mismo punto basta con la cita.
 function htmlSigue(pres) {
-  const s = pres.sigue(), pub = pres.publico();
-  if (!s) return `<div class="p-sigue"><p class="p-sigue-t"><b>Sigue</b><br>Es la última lámina</p></div>`;
-  if (s.tipo === "parte") return `<div class="p-sigue"><p class="p-sigue-t"><b>Sigue</b><br>El resto del versículo (${s.parte + 1} de ${s.partes})</p></div>`;
+  const s = pres.sigue(), pub = pres.publico(), linea = (que, cita = "") =>
+    `<p class="p-sigue"><b>Sigue</b>${que ? `<span class="p-que">${que}</span>` : ""}${cita ? `<span class="p-cita">${esc(cita)}</span>` : ""}</p>`;
+  if (!s) return `<p class="p-sigue"><span class="p-que">Es la última lámina</span></p>`;
+  if (s.tipo === "parte") return linea(`El resto del versículo (${s.parte + 1} de ${s.partes})`);
   const l = s.lamina;
-  const que = l.tipo === "titulo" ? "Título del sermón"
-    : l.tipo === "recuerda" ? `¡Recuerda!: ${esc(pub.recuerda)}`
-    : `Punto ${l.p + 1}: ${esc(pub.puntos[l.p].frase)}${l.v === null || pub.puntos[l.p].versos.length === 1 ? "" : `<br>${l.v === 0 ? `(${nVersos(pub.puntos[l.p].versos.length)})` : `(versículo ${l.v + 1} de ${pub.puntos[l.p].versos.length})`}`}`;
-  return `<div class="p-sigue">${htmlMini(pub, l)}<p class="p-sigue-t"><b>Sigue</b><br>${que}</p></div>`;
+  if (l.tipo === "titulo") return linea("Título del sermón");
+  if (l.tipo === "recuerda") return linea(`¡Recuerda!: ${esc(pub.recuerda)}`);
+  const ref = l.v === null ? null : refDeCodigo(pub.puntos[l.p].versos[l.v]), cita = ref ? etiquetaRef(ref) : "";
+  const mismo = pres.lamina()?.tipo === "punto" && pres.lamina().p === l.p;
+  return linea(mismo && cita ? "" : `Punto ${l.p + 1}: ${esc(pub.puntos[l.p].frase)}`, cita);
 }
 
 function htmlNotas(pres) {
   const n = pres.notas();
-  const cuerpo = n.partes.length ? n.partes.map(p => `<h4>${esc(p.eti)}</h4><p>${esc(p.texto)}</p>`).join("") : `<p class="vacio">No escribiste notas para esta lámina.</p>`;
-  return `${n.titulo ? `<h3>${esc(n.titulo)}</h3>` : ""}${cuerpo}`;
+  // "Introducción" dentro de "Introducción" no se repite.
+  const cuerpo = n.partes.length ? n.partes.map(p => `${p.eti === n.titulo ? "" : `<h4>${esc(p.eti)}</h4>`}<p>${esc(p.texto)}</p>`).join("") : `<p class="vacio">No escribiste notas para esta lámina.</p>`;
+  return `<div class="p-hoja"><span class="p-solo">Solo para ti</span>${n.titulo ? `<h3>${esc(n.titulo)}</h3>` : ""}${cuerpo}</div>`;
 }
 
-// Lo que cambia con cada paso: la lámina en pantalla y la que sigue, las notas, y la barra de abajo.
+// Lo que cambia con cada paso, en tres zonas que no se mezclan: lo que ve la iglesia (láminas, estado y Quitar),
+// las notas del pastor, y abajo los botones para moverse.
 export function htmlContenido(pres) {
   const est = pres.estado(), pub = pres.publico();
   if (!pub || !est.lamina) return "";
   const mal = est.envio === "sin" || est.envio === "error";
   const ultima = est.i >= est.total - 1 && est.parte >= est.partes - 1;
-  const idx = pres.indice().map(x =>
-    `<button type="button" class="p-ir ${x.actual ? "on" : x.ya ? "ya" : ""}" data-p-ir="${x.i}"${x.actual ? ' aria-current="step"' : ""}>${esc(x.eti)}</button>`).join("");
-  const partes = est.partes > 1 ? `<span class="cnt">${est.parte + 1} de ${est.partes}</span>` : "";
-  return `<div class="p-cuerpo"><div class="p-izq">
-      <div class="p-eti ${est.envio === "ok" ? "ok" : ""}">● ${est.envio === "ok" ? "En pantalla ahora" : "Lámina elegida"}</div>
-      ${htmlMini(pub, est.lamina)}${partes ? `<p class="p-partes">Parte ${est.parte + 1} de ${est.partes} del versículo</p>` : ""}
-      ${htmlSigue(pres)}</div>
-    <div class="p-notas" data-lam="${est.i}" tabindex="0" aria-label="Tus notas de esta lámina">${htmlNotas(pres)}</div></div>
+  // Cuánto del tramo actual va: la 1.ª de 2 láminas = la mitad.
+  const tramos = pres.indice(), av = (x, k) => Math.round((est.i - x.i + 1) / ((tramos[k + 1]?.i ?? est.total) - x.i) * 100);
+  const idx = tramos.map((x, k) =>
+    `<button type="button" class="p-ir ${x.actual ? "on" : x.ya ? "ya" : ""}" data-p-ir="${x.i}"${x.actual ? ` aria-current="step" style="--av:${av(x, k)}%"` : ""}>${esc(x.eti)}</button>`).join("");
+  return `<div class="p-cuerpo"><section class="p-iglesia" aria-label="Lo que ve la iglesia">
+      <div class="p-estado"><span class="estado ${mal ? "mal" : est.envio === "enviando" ? "envio" : ""}"><i></i>${esc(textoEnvio(est))}</span>
+        ${est.partes > 1 ? `<span class="p-parte">Parte ${est.parte + 1} de ${est.partes}</span>` : ""}
+        <span class="p-acc">${mal ? `<button type="button" class="btn peq pri" data-p-reintentar>Reintentar</button>` : ""}
+        <button type="button" class="btn peq peli quitar" data-p-quitar>Quitar</button></span></div>
+      <div class="p-actual">${htmlMini(pub, est.lamina)}${htmlSigue(pres)}</div></section>
+    <section class="p-pastor" aria-label="Tus notas"><div class="p-notas" data-lam="${est.i}" tabindex="0" aria-label="Tus notas de esta lámina">${htmlNotas(pres)}</div>
+      <div class="p-mas" hidden><button type="button" class="btn peq" data-p-mas>Hay más texto${ic("aba")}</button></div></section></div>
     <footer class="barra p-barra">
       <button type="button" class="btn p-grande" data-p-ant ${est.i === 0 && est.parte === 0 ? "disabled" : ""}>${ic("izq")}Anterior</button>
       <nav class="p-indice" aria-label="Láminas">${idx}</nav>
-      <button type="button" class="btn p-grande p-sig" data-p-sig ${ultima || est.envio === "enviando" ? "disabled" : ""}>Siguiente${ic("der")}</button>
-      <div class="zona der"><span class="estado ${mal ? "mal" : est.envio === "enviando" ? "envio" : ""}"><i></i>${esc(textoEnvio(est))}</span>
-        ${mal ? `<button type="button" class="btn" data-p-reintentar>Reintentar</button>` : ""}
-        <button type="button" class="btn peli quitar" data-p-quitar>Quitar</button></div></footer>`;
+      <button type="button" class="btn p-grande p-sig ${!ultima && est.envio === "enviando" ? "espera" : ""}" data-p-sig ${ultima || est.envio === "enviando" ? "disabled" : ""}>Siguiente${ic("der")}</button></footer>`;
 }
 
 // La vista completa: encabezado (Volver, Inicio, título, letra, versiones, reloj) y el contenido. `versiones` = siglas.
